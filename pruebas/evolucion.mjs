@@ -71,6 +71,35 @@ seccion('2. En modo de una sola etapa, solo esa');
   comprobar('y hay datos', r.hayDatos === true);
 }
 
+seccion('2a. GLOBAL es de la etapa que se está mirando');
+{
+  /* Visto con datos reales el 12/12/2026: con EPM elegido, la línea
+     «GLOBAL - Total» pintaba 7,12 en la segunda evaluación, que es la media de
+     ELEMENTAL (la de profesional era 7,08). GLOBAL no lleva etapa en el
+     nombre, así que se buscaba el fichero «de cualquiera» y salía el primero
+     cargado. Nada fallaba: la cifra era plausible y de otra gente. */
+  const GLOBAL = { nivel: 'GLOBAL', asignatura: 'Total' };
+  const de = (modoEtapa, lista) => serieEvolucionSelecciones({
+    trimestresDisponibles: lista, datosCompletos, selecciones: [GLOBAL], modoEtapa
+  }).puntos.map((p) => p.notaMedia_0);
+  const suyo = (etapa) => trimestresDisponibles
+    .filter((t) => t.endsWith('-' + etapa))
+    .map((t) => datosCompletos[t].GLOBAL.Total.stats.notaMedia);
+  const iguales = (a, b) => a.length === b.length && a.every((v, i) => casi(v, b[i]));
+
+  comprobar('el escenario distingue las dos etapas (si no, no prueba nada)',
+    !casi(suyo('EEM')[0], suyo('EPM')[0]), JSON.stringify([suyo('EEM'), suyo('EPM')]));
+  /* En los dos órdenes de carga: con uno solo, «coger el primero» acierta
+     por casualidad en una de las dos etapas. */
+  const alReves = trimestresDisponibles.slice().reverse();
+  [['EEM', trimestresDisponibles], ['EPM', trimestresDisponibles],
+   ['EEM', alReves], ['EPM', alReves]].forEach(([etapa, lista], i) => {
+    const v = de(etapa, lista);
+    comprobar(`CANDADO: GLOBAL en modo ${etapa} es el de ${etapa}` + (i > 1 ? ', cargado al revés' : ''),
+      iguales(v, suyo(etapa)), JSON.stringify(v));
+  });
+}
+
 seccion('2b. El filtro por etapa decide qué momentos entran en el eje');
 {
   /* El mundo de arriba es simétrico —las dos etapas tienen las dos

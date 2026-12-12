@@ -53,6 +53,13 @@ export const trimestreDe = (trimestres, momento, etapa) => {
   return (trimestres || []).find((t) => esDelMomento(t, momento)) || null;
 };
 
+/** De qué etapa es una serie. Un nivel lo lleva en el nombre («3EPM»);
+ *  `GLOBAL` no, y entonces es la etapa que se está mirando. Sin esto se pedía
+ *  el fichero «de cualquier etapa» y salía el primero cargado: en modo EPM, la
+ *  línea GLOBAL pintaba la media de elemental. */
+const etapaDeSerie = (nivel, modoEtapa) =>
+  detectarEtapa(nivel) || (modoEtapa && modoEtapa !== 'TODOS' ? modoEtapa : null);
+
 /** Los momentos que hay que pintar, ya filtrados por el modo de etapa. */
 const ejeDe = (trimestresDisponibles, modoEtapa) => {
   const relevantes = (trimestresDisponibles || []).filter((t) => {
@@ -90,7 +97,7 @@ export const serieEvolucionSelecciones = ({
     selecciones.forEach((sel, idx) => {
       /* Cada selección busca el fichero de SU etapa. Es lo que permite que
          una línea de 1EEM y otra de 1EPM compartan el mismo eje sin pisarse. */
-      const trim = trimestreDe(trimestresDisponibles, m, detectarEtapa(sel.nivel));
+      const trim = trimestreDe(trimestresDisponibles, m, etapaDeSerie(sel.nivel, modoEtapa));
       const d = trim && datosCompletos[trim] &&
                 datosCompletos[trim][sel.nivel] &&
                 datosCompletos[trim][sel.nivel][sel.asignatura];
