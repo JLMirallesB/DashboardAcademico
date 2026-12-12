@@ -58,7 +58,7 @@
  * identidad es **etapa + nivel + asignatura**.
  */
 
-import { momentosDe, parseTrimestre, buscarClave, normalizar } from './texto.js';
+import { momentosDe, parseTrimestre, buscarClave, normalizar, esSoloRecuperacion } from './texto.js';
 import { trimestreDe } from './evolucion.js';
 import { analizarDificultad } from './dificultad.js';
 
@@ -133,7 +133,9 @@ const ordenar = (lista) => lista.slice().sort((a, b) => {
  *          `analizarDificultad`. **Es obligatorio decidirla**: sin ella esa
  *          función mira GLOBAL Y los niveles a la vez y cada asignatura se
  *          cuenta dos veces, así que aquí se toma 'niveles' por defecto.
- * @returns { puntos, cambios, hayDatos }
+ * @returns { puntos, cambios, hayDatos, omitidos }
+ *          · `omitidos` los momentos que no entran en la serie porque solo traen
+ *            lo suspendido (ver `esSoloRecuperacion`). Quien pinte lo dice.
  *          · `puntos`  una entrada por EVALUACIÓN, con los recuentos
  *          · `cambios` una entrada por PAREJA de evaluaciones consecutivas
  */
@@ -144,7 +146,7 @@ export const serieAlertas = ({
   modoEtapa,
   vista = 'niveles'
 } = {}) => {
-  const vacio = { puntos: [], cambios: [], hayDatos: false };
+  const vacio = { puntos: [], cambios: [], hayDatos: false, omitidos: [] };
 
   /* Sin umbrales no hay criterio. Clasificar con ceros no daría error: daría
      todas las asignaturas en rojo, que es una respuesta plausible y falsa. */
@@ -163,8 +165,14 @@ export const serieAlertas = ({
   /* El eje son MOMENTOS —curso académico + evaluación—, no evaluaciones a
      secas: con dos cursos cargados, la primera evaluación de cada uno es un
      punto distinto. Mismo criterio que `evolucion.js`, y por el mismo motivo. */
-  const momentos = momentosDe(relevantes);
-  if (!momentos.length) return vacio;
+  const todosLosMomentos = momentosDe(relevantes);
+  if (!todosLosMomentos.length) return vacio;
+
+  /* La extraordinaria fuera de la fila, salvo que sea lo único cargado: ahí no
+     se compara con nada y quitarla dejaría la pantalla vacía sin motivo. */
+  const enFila = todosLosMomentos.filter((m) => !esSoloRecuperacion(m.base));
+  const momentos = enFila.length ? enFila : todosLosMomentos;
+  const omitidos = enFila.length ? todosLosMomentos.filter((m) => esSoloRecuperacion(m.base)) : [];
 
   const etapas = [];
   relevantes.forEach((t) => {
@@ -299,5 +307,5 @@ export const serieAlertas = ({
     });
   }
 
-  return { puntos, cambios, hayDatos: puntos.some((p) => p.total > 0) };
+  return { puntos, cambios, hayDatos: puntos.some((p) => p.total > 0), omitidos };
 };

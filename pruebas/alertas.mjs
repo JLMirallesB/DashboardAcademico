@@ -287,7 +287,7 @@ seccion('8. Lo que no se puede calcular');
     serieAlertas({ ...A }).puntos.length === 0);
   comprobar('sin ficheros, ni puntos ni cambios ni datos',
     JSON.stringify(serieAlertas({ umbrales: UMBRALES })) ===
-    JSON.stringify({ puntos: [], cambios: [], hayDatos: false }));
+    JSON.stringify({ puntos: [], cambios: [], hayDatos: false, omitidos: [] }));
   comprobar('sin argumentos tampoco revienta', serieAlertas().hayDatos === false);
 
   const una = cargar([cursoEEM('1EV', [
@@ -365,6 +365,32 @@ seccion('9. La misma asignatura escrita con otra caja');
                      desaparecidas: c.desaparecidas.map((x) => x.asignatura) }));
   comprobar('y no figura como desaparecida', c.desaparecidas.length === 0,
     JSON.stringify(c.desaparecidas.map((x) => x.asignatura)));
+}
+
+seccion('La extraordinaria no es un momento más del centro');
+{
+  /* Solo trae lo suspendido. Con datos reales (12/12/2026), sus 14 asignaturas
+     estaban en rojo: doce «entraban» al llegar ella y salían todas después. */
+  const doc = (trimestre, armonia, coro) => csv({ trimestre, curso: '25/26', filas: [
+    fila({ tipo: 'GLOBAL', nivel: 'GLOBAL', asignatura: 'Total', registros: 40, media: 7 }),
+    fila({ tipo: 'CURSO_TOTAL', nivel: '3EPM', asignatura: 'Total', registros: 40, media: 7 }),
+    ...(coro === null ? [] : [fila({ tipo: 'CURSO_ASIG', nivel: '3EPM', asignatura: 'Coro', registros: 20, media: coro, aprobados: 0.95, suspendidos: 0.05 })]),
+    fila({ tipo: 'CURSO_ASIG', nivel: '3EPM', asignatura: 'Armonía', registros: 20, media: armonia,
+      aprobados: armonia < 5 ? 0.1 : 0.95, suspendidos: armonia < 5 ? 0.9 : 0.05 })
+  ] });
+  const monta = (lista) => {
+    const m = { datosCompletos: {}, trimestresDisponibles: [] };
+    lista.forEach((x) => { const p = procesarDatos(parseCSV(doc(...x)));
+      m.datosCompletos[p.trimestre] = p.datos; m.trimestresDisponibles.push(p.trimestre); });
+    return serieAlertas({ ...m, umbrales: UMBRALES, modoEtapa: 'EPM' });
+  };
+  const r = monta([['OR+EX', 7.6, 7.5], ['EX', 2.1, null], ['OR', 7.5, 7.5]]);
+  comprobar('CANDADO: se queda fuera de la serie y de los saltos',
+    r.puntos.map((p) => p.evaluacion).join() === 'OR,OR+EX' && r.cambios.length === 1
+      && r.cambios[0].entran.length === 0, r.puntos.map((p) => p.evaluacion).join());
+  comprobar('y se dice cuál falta', r.omitidos.map((m) => m.base).join() === 'EX');
+  const sola = monta([['EX', 2.1, null]]);
+  comprobar('si es lo único cargado, se enseña', sola.puntos.length === 1 && sola.omitidos.length === 0);
 }
 
 terminar('el recuento de alertas y quién entra y sale de la lista.');

@@ -12,7 +12,7 @@
  * repite», que convierte la falta de datos del año pasado en una prueba de
  * que el problema es de este año.
  */
-import { senalesDelTrimestre, PESOS, A_MIRAR, REPARTO,
+import { senalesDelTrimestre, senalesDeUnMomento, PESOS, A_MIRAR, REPARTO,
          DISPERSION_MUY_BAJA, MINIMO_PARA_FORMA } from '../src/nucleo/senales.js';
 import { serieAlertas } from '../src/nucleo/alertas.js';
 import { parseCSV } from '../src/nucleo/csv.js';
@@ -355,6 +355,49 @@ seccion('11. Sin datos o sin umbrales no se inventa nada');
     DISPERSION_MUY_BAJA === 0.6);
   comprobar('cada tipo de señal sabe qué hay que ir a mirar',
     Object.keys(A_MIRAR).every((k) => A_MIRAR[k].length > 0));
+}
+
+seccion('Con dos cursos académicos cargados');
+{
+  const mal = (asignatura, registros = 20) => ({ asignatura, registros, media: 4.8, aprobados: 0.55, suspendidos: 0.45 });
+  const bien = (asignatura, registros = 20) => ({ asignatura, registros, media: 7.5, aprobados: 0.95, suspendidos: 0.05 });
+  const m = cargar([
+    curso('1EV', '25/26', [mal('Armonía'), bien('Coro'), bien('Piano')]),
+    curso('2EV', '25/26', [mal('Armonía'), mal('Coro'), bien('Piano')]),
+    curso('1EV', '26/27', [mal('Armonía'), bien('Coro'), mal('Piano')]),
+    curso('2EV', '26/27', [bien('Armonía'), mal('Coro'), mal('Piano')])
+  ]);
+  const serie = serieAlertas({ trimestresDisponibles: m.trimestresDisponibles,
+    datosCompletos: m.datosCompletos, umbrales: UMBRALES, modoEtapa: 'EEM', vista: 'niveles' });
+  const en = (base, anio) => senalesDelTrimestre(opciones(m, { serieAlertas: serie,
+    trimestreSeleccionado: m.trimestresDisponibles.find((t) => t.startsWith(base + '-' + anio)) }));
+
+  const primera = en('1EV', '2627');
+  comprobar('CANDADO: en la primera del curso no hay «entra en rojo» de otros momentos ni de otro curso',
+    !primera.some((x) => x.tipo === 'entraEnRojo'),
+    JSON.stringify(primera.filter((x) => x.tipo === 'entraEnRojo').map((x) => [x.asignatura, x.salto])));
+  const segunda = en('2EV', '2627').filter((x) => x.tipo === 'entraEnRojo').map((x) => x.asignatura);
+  comprobar('y en la segunda, solo lo que ha entrado al llegar a ella', segunda.join() === 'Coro', segunda.join());
+
+  const armonia = primera.find((x) => x.tipo === 'mediaBaja' && x.asignatura === 'Armonía');
+  comprobar('CANDADO: lo del año pasado cuenta como otra cohorte, y no además como persistente',
+    armonia.comprobado.otraCohorte === true && armonia.comprobado.persistente === false
+      && armonia.comprobado.momentosEnRojo === 1, JSON.stringify(armonia.comprobado));
+}
+
+seccion('En modo TODOS, las dos etapas');
+{
+  const doc = (nivel, asignatura) => csv({ trimestre: '1EV', curso: '26/27', filas: [
+    fila({ tipo: 'GLOBAL', nivel: 'GLOBAL', asignatura: 'Total', registros: 20, media: 7 }),
+    fila({ tipo: 'CURSO_TOTAL', nivel, asignatura: 'Total', registros: 20, media: 7 }),
+    fila({ tipo: 'CURSO_ASIG', nivel, asignatura, registros: 20, media: 4.5, aprobados: 0.5, suspendidos: 0.5 })] });
+  const m = cargar([doc('1EEM', 'Coro'), doc('1EPM', 'Armonía')]);
+  const ver = (modoEtapa, trimestre) => senalesDeUnMomento({ ...opciones(m), modoEtapa,
+    trimestreSeleccionado: trimestre, correlacionesCompletas: {} })
+    .filter((x) => x.tipo === 'mediaBaja').map((x) => x.nivel + ' ' + x.asignatura).sort().join(' | ');
+  comprobar('CANDADO: salen las de elemental y las de profesional',
+    ver('TODOS', '1EV-2627-EEM') === '1EEM Coro | 1EPM Armonía', ver('TODOS', '1EV-2627-EEM'));
+  comprobar('y con una etapa, solo la suya', ver('EPM', '1EV-2627-EPM') === '1EPM Armonía');
 }
 
 terminar('las señales: observación y solidez, nunca una causa.');

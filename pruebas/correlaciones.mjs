@@ -8,7 +8,9 @@
  * cambiaba el número sin cambiar los datos.
  */
 import { clavePar, paresDe, correlacionDe, mediaFisher, paresMasFuertes,
-         porPares, porNiveles , porMomentos} from '../src/nucleo/correlaciones.js';
+         porPares, porNiveles , porMomentos,
+         correlacionesPorMomento, correlacionesDelMomento } from '../src/nucleo/correlaciones.js';
+import { momentosDe } from '../src/nucleo/texto.js';
 import { comprobar, seccion, terminar, casi } from './ayuda.mjs';
 
 const c = (nivel, a, b, r) => ({ Nivel: nivel, Asignatura1: a, Asignatura2: b, Correlacion: r });
@@ -136,6 +138,28 @@ seccion('Eje X = momentos: la única que evoluciona de verdad');
     String(soloUno[0]['Piano-Lenguaje Musical']));
   comprobar('sin momentos devuelve una lista vacía, no revienta',
     porMomentos(porMomento, [par], [], null).length === 0);
+}
+
+seccion('Y con las claves de verdad: ficheros por un lado, momentos por otro');
+{
+  /* La prueba de arriba le da cadenas a los dos lados, y por eso no veía que en
+     la aplicación la gráfica «En el tiempo» salía siempre vacía. */
+  const c = (nivel, r) => ({ Asignatura1: 'A', Asignatura2: 'B', Nivel: nivel, Correlacion: r });
+  const completas = { '1EV-2526-EEM': [c('1EEM', 0.4)], '1EV-2526-EPM': [c('1EPM', 0.7)],
+    'EX-2526-EPM': [c('1EPM', 0.1)], '1EV-2627-EEM': [c('1EEM', 0.6)] };
+  const momentos = momentosDe(Object.keys(completas));
+  const ver = (etapa) => { const { porMomento, claves } = correlacionesPorMomento(completas, momentos, etapa);
+    return porMomentos(porMomento, [{ asig1: 'A', asig2: 'B' }], claves, null); };
+  const eem = ver('EEM');
+  comprobar('CANDADO: hay un punto con valor por cada momento',
+    eem.length === 2 && Math.abs(eem[0]['A-B'] - 0.4) < 1e-9 && Math.abs(eem[1]['A-B'] - 0.6) < 1e-9, JSON.stringify(eem));
+  comprobar('CANDADO: el momento es una clave de texto, que es lo que admite el eje',
+    eem.every((p) => typeof p.momento === 'string'), JSON.stringify(eem.map((p) => p.momento)));
+  comprobar('la extraordinaria no entra, y cada etapa ve lo suyo',
+    ver('EPM').length === 1 && Math.abs(ver('EPM')[0]['A-B'] - 0.7) < 1e-9, JSON.stringify(ver('EPM')));
+  comprobar('en TODOS, las correlaciones del momento son las de los dos ficheros',
+    correlacionesDelMomento(completas, '1EV-2526-EEM', 'TODOS').length === 2
+      && correlacionesDelMomento(completas, '1EV-2526-EEM', 'EEM').length === 1);
 }
 
 terminar('las correlaciones, sin que un trimestre pise a otro.');

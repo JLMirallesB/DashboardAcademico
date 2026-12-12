@@ -14,13 +14,14 @@ import { agruparPorFamilia, compararFamilias } from './nucleo/agrupaciones.js';
 import AlertasCurso from './components/vistas/AlertasCurso.jsx';
 import FamiliasAsignaturas from './components/vistas/FamiliasAsignaturas.jsx';
 import { ResumenEjecutivo } from './components/vistas/ResumenEjecutivo.jsx';
-import { senalesDelTrimestre } from './nucleo/senales.js';
+import { senalesDeUnMomento } from './nucleo/senales.js';
 import { analizarDificultadDelMomento } from './nucleo/dificultad.js';
 import { serieEvolucionNiveles } from './nucleo/evolucion.js';
 import { ajustarSelecciones, ajustarSeleccionesEvolucion } from './nucleo/selecciones.js';
 import { compararTrimestres, esAgregado, mismoMomento, cursosDe, momentosDe, esDelMomento, parseTrimestre as parseClave } from './nucleo/texto.js';
 
-import { paresDe, porPares, porNiveles, paresMasFuertes, porMomentos } from './nucleo/correlaciones.js';
+import { paresDe, porPares, porNiveles, paresMasFuertes, porMomentos,
+         correlacionesDelMomento, correlacionesPorMomento } from './nucleo/correlaciones.js';
 import { useKPICalculation } from './hooks/useKPICalculation.js';
 
 import { HelpModal } from './components/modals/HelpModal.jsx';
@@ -302,10 +303,10 @@ const DashboardAcademico = () => {
   const rotularMomento = useCallback(
     (m) => rotularMomentoComun(m, hayVariosCursos), [hayVariosCursos]);
 
-  /* De qué habla la vista. «Dificultad» en modo TODOS mira las dos etapas del
-     momento, así que no puede rotularse con el fichero de una. */
+  /* De qué habla la vista. Estas tres, en modo TODOS, miran las dos etapas del
+     momento, así que no pueden rotularse con el fichero de una. */
   const rotuloDeLaVista = useMemo(() => {
-    const m = modoEtapa === 'TODOS' && vistaActual === 'dificultad'
+    const m = modoEtapa === 'TODOS' && ['dificultad', 'resumen', 'correlaciones'].includes(vistaActual)
       ? momentosDisponibles.find((x) => esDelMomento(trimestreSeleccionado, x)) : null;
     return m ? rotularMomento(m) : rotuloTrimestre(trimestreSeleccionado);
   }, [modoEtapa, vistaActual, momentosDisponibles, trimestreSeleccionado, rotularMomento, rotuloTrimestre]);
@@ -430,6 +431,13 @@ const DashboardAcademico = () => {
       if (!procesado) continue;
       /* Ojo con los repetidos DENTRO de la misma tanda: si alguien selecciona
          dos veces el mismo fichero, el segundo también es un reemplazo. */
+      /* Y el que es EXACTAMENTE lo que ya hay no es un reemplazo: no hay nada
+         que preguntar ni que cambiar. */
+      const igual = ['datos', 'correlaciones', 'agrupaciones'].every((k) =>
+        JSON.stringify(procesado[k]) === JSON.stringify(
+          { datos: datosCompletos, correlaciones: correlacionesCompletas,
+            agrupaciones: agrupacionesCompletas }[k][procesado.trimestre]));
+      if (igual) continue;
       if (yaVistos.has(procesado.trimestre)) repetidos.push(procesado);
       else { yaVistos.add(procesado.trimestre); nuevos.push(procesado); }
     }
@@ -443,7 +451,8 @@ const DashboardAcademico = () => {
       setTrimestrePendiente(repetidos.map((p) => p.trimestre));
       setMostrarModalConfirm(true);
     }
-  }, [parseCSV, procesarDatos, trimestresDisponibles, aplicarDatos, t]);
+  }, [parseCSV, procesarDatos, trimestresDisponibles, aplicarDatos, t,
+      datosCompletos, correlacionesCompletas, agrupacionesCompletas]);
 
   // Confirmar reemplazo de trimestre
   const confirmarReemplazo = useCallback(() => {
@@ -1191,7 +1200,7 @@ const DashboardAcademico = () => {
   // Correlaciones del trimestre seleccionado (con ordenación)
   const correlacionesTrimestre = useMemo(() => {
     if (!trimestreSeleccionado) return [];
-    const corrs = correlacionesCompletas[trimestreSeleccionado] || [];
+    const corrs = correlacionesDelMomento(correlacionesCompletas, trimestreSeleccionado, modoEtapa);
     
     if (ordenCorrelaciones === 'none') return corrs;
     
@@ -1200,7 +1209,7 @@ const DashboardAcademico = () => {
       const valB = b.Correlacion ?? 0;
       return ordenCorrelaciones === 'desc' ? valB - valA : valA - valB;
     });
-  }, [trimestreSeleccionado, correlacionesCompletas, ordenCorrelaciones]);
+  }, [trimestreSeleccionado, correlacionesCompletas, ordenCorrelaciones, modoEtapa]);
 
   /* Las correlaciones del trimestre SELECCIONADO.
      Antes se recorrían todos los trimestres cargados escribiendo en la misma
@@ -1211,8 +1220,8 @@ const DashboardAcademico = () => {
      eje —una pone los pares y otra los niveles—, así que no había sitio donde
      poner el segundo trimestre. Ver `src/nucleo/correlaciones.js`. */
   const correlacionesDelTrimestre = useMemo(
-    () => correlacionesCompletas[trimestreSeleccionado] || [],
-    [correlacionesCompletas, trimestreSeleccionado]);
+    () => correlacionesDelMomento(correlacionesCompletas, trimestreSeleccionado, modoEtapa),
+    [correlacionesCompletas, trimestreSeleccionado, modoEtapa]);
 
   const paresCorrelacion = useMemo(
     () => paresDe(correlacionesDelTrimestre, modoEtapa),
@@ -1239,10 +1248,13 @@ const DashboardAcademico = () => {
     [correlacionesDelTrimestre, paresCorrelacion, nivelesSinGlobalEtapa]);
 
   const datosCorrelacionesEnElTiempo = useMemo(
-    () => porMomentos(correlacionesCompletas, paresSeguidos, momentosDisponibles,
-                      nivelesSinGlobalEtapa, abreviarAsignatura),
+    () => {
+      const { porMomento, claves } =
+        correlacionesPorMomento(correlacionesCompletas, momentosDisponibles, modoEtapa);
+      return porMomentos(porMomento, paresSeguidos, claves, nivelesSinGlobalEtapa, abreviarAsignatura);
+    },
     [correlacionesCompletas, paresSeguidos, momentosDisponibles, nivelesSinGlobalEtapa,
-     abreviarAsignatura]);
+     abreviarAsignatura, modoEtapa]);
 
   const seriesEnElTiempo = useMemo(() => {
     const pares = new Set();
@@ -1352,11 +1364,11 @@ const DashboardAcademico = () => {
      aquí una vez y las usan las dos salidas —la pantalla y el informe—: si
      cada una las recalculara, un día dirían cosas distintas del mismo día. */
   const senalesDelMomento = useMemo(
-    () => senalesDelTrimestre({
+    () => senalesDeUnMomento({
       trimestreSeleccionado, datosCompletos, trimestresDisponibles,
       umbrales, modoEtapa,
       serieAlertas: serieDeAlertas,
-      correlaciones: correlacionesCompletas[trimestreSeleccionado] || [],
+      correlacionesCompletas,
       tendencias: tendenciasParaPDF
     }),
     [trimestreSeleccionado, datosCompletos, trimestresDisponibles, umbrales,
@@ -2214,7 +2226,7 @@ const DashboardAcademico = () => {
           <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
               <h3 className="text-lg font-semibold text-gray-900">
-                {t('correlationsTitle')} · {rotuloTrimestre(trimestreSeleccionado)}
+                {t('correlationsTitle')} · {rotuloDeLaVista}
               </h3>
               <div className="flex flex-wrap items-center gap-3">
 {/* Aquí había un selector de trimestre que cambiaba el trimestre GLOBAL:
@@ -2359,12 +2371,12 @@ const DashboardAcademico = () => {
                 {ejeCorrelaciones === 'momentos' ? (
                   <LineChart data={datosCorrelacionesEnElTiempo} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="momento" stroke="#64748b" tickFormatter={rotularMomento} />
+                    <XAxis dataKey="momento" stroke="#64748b" tickFormatter={rotuloDeMomento} />
                     <YAxis stroke="#64748b" domain={[-1, 1]} tickFormatter={(v) => (v || 0).toFixed(1)} />
                     <Tooltip
                       contentStyle={{ backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '8px' }}
                       formatter={(value, name) => [typeof value === 'number' ? value.toFixed(2) : 'N/A', name]}
-                      labelFormatter={rotularMomento}
+                      labelFormatter={rotuloDeMomento}
                     />
                     <Legend />
                     {seriesEnElTiempo.map((par, idx) => {

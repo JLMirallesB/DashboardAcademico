@@ -239,6 +239,7 @@ export const generarInformePDF = async ({
       colSalen: t('alrSalen') || 'Salen',
       colNuevas: t('alrNuevas') || 'Nuevas',
       colDesaparecidas: t('alrDesaparecidas') || 'Desaparecidas',
+      avisoExtraordinaria: t('alrSinExtraordinaria') || '',
       avisoNuevas: t('alrNuevasAviso') || '',
       avisoDesaparecidas: t('alrDesaparecidasAviso') || '',
       motivos: {

@@ -40,6 +40,7 @@
  */
 
 import { detectarEtapa } from './estadistica.js';
+import { esDelMomento, esSoloRecuperacion, getTrimestreEtapa, mismoMomento } from './texto.js';
 
 /** Clave estable de un par, inmune a los guiones del nombre. */
 export const clavePar = (a, b) => JSON.stringify([String(a || ''), String(b || '')]);
@@ -94,6 +95,44 @@ export const paresMasFuertes = (correlaciones, pares, niveles, cuantos) => {
     .sort((a, b) => b.fuerza - a.fuerza)
     .slice(0, cuantos || 10)
     .map((x) => x.par);
+};
+
+/** Las correlaciones de lo que se mira: las de un fichero, o en modo TODOS las
+ *  de los dos ficheros de ese momento. */
+export const correlacionesDelMomento = (completas, trimestreSeleccionado, modoEtapa) => {
+  if (!trimestreSeleccionado) return [];
+  if (modoEtapa !== 'TODOS') return (completas || {})[trimestreSeleccionado] || [];
+  return Object.keys(completas || {}).sort()
+    .filter((t) => mismoMomento(t, trimestreSeleccionado))
+    .flatMap((t) => completas[t] || []);
+};
+
+/** Las correlaciones por momento, que es lo que pide `porMomentos`.
+ *
+ *  Lo guardado va por FICHERO —«1EV-2627-EEM»— y el eje son momentos, que son
+ *  objetos. Se pasaban las dos cosas tal cual, `porMomento[momento]` buscaba la
+ *  clave «[object Object]» y la gráfica «En el tiempo» salía con los ejes y sin
+ *  una sola línea, desde el día que se hizo. La prueba no lo veía porque le
+ *  daba cadenas a los dos lados.
+ *
+ *  La extraordinaria no entra: solo trae a quien suspendió.
+ *
+ * @returns { porMomento: { clave: [...] }, claves: [...] } en el orden del eje
+ */
+export const correlacionesPorMomento = (completas, momentos, modoEtapa) => {
+  const porMomento = {};
+  const claves = [];
+  (momentos || []).forEach((m) => {
+    if (esSoloRecuperacion(m.base)) return;
+    const suyas = Object.keys(completas || {}).filter((t) => {
+      const e = getTrimestreEtapa(t);
+      return esDelMomento(t, m) && (!e || !modoEtapa || modoEtapa === 'TODOS' || e === modoEtapa);
+    }).flatMap((t) => completas[t] || []);
+    if (!suyas.length) return;
+    porMomento[m.clave] = suyas;
+    claves.push(m.clave);
+  });
+  return { porMomento, claves };
 };
 
 /** Eje X = MOMENTOS, una serie por par. La única que evoluciona de verdad.
