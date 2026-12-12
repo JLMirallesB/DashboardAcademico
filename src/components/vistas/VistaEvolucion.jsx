@@ -8,6 +8,7 @@
 import React from 'react';
 import { calcularTendencia, detectarEtapa } from '../../nucleo/estadistica.js';
 import { serieEvolucionSelecciones, serieEvolucionNiveles, serieEntreCursos } from '../../nucleo/evolucion.js';
+import { seriesDeSelecciones } from '../../nucleo/selecciones.js';
 import { LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, ScatterChart, Scatter, ReferenceLine } from 'recharts';
 import { formatearNombreTrimestre, formatearCursoAcademico, abreviarAsignatura,
          rotularMomento as rotularMomentoComun } from '../../utils/formatters.js';
@@ -102,15 +103,22 @@ export const VistaEvolucion = ({ asignaturasTransversal, datosCompletos, entreCu
             // Colores para las diferentes selecciones
             const colores = ['#1a1a2e', '#3b82f6', '#ef4444', '#22c55e', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#14b8a6', '#f97316', '#a855f7', '#f43f5e', '#84cc16', '#0ea5e9', '#f472b6'];
 
+            /* Lo que se pinta no es siempre una línea por selección: en modo
+               TODOS, GLOBAL son dos, la de cada etapa. */
+            const series = seriesDeSelecciones({ selecciones: seleccionesEvolucion, modoEtapa,
+                                                 trimestresDisponibles, datosCompletos });
+            const nombreDe = (sel) =>
+              `${sel.nivel}${sel.etapa ? ' ' + sel.etapa : ''} - ${sel.asignatura}`;
+
             // El cálculo vive en `src/nucleo/evolucion.js`
             const entre = entreCursos && hayVariosCursos
               ? serieEntreCursos({ trimestresDisponibles, datosCompletos,
-                                   selecciones: seleccionesEvolucion, modoEtapa })
+                                   selecciones: series, modoEtapa })
               : null;
             const normal = serieEvolucionSelecciones({
               trimestresDisponibles,
               datosCompletos,
-              selecciones: seleccionesEvolucion,
+              selecciones: series,
               modoEtapa
             });
             const datosEvolucion = entre ? entre.puntos : normal.puntos;
@@ -177,18 +185,18 @@ export const VistaEvolucion = ({ asignaturasTransversal, datosCompletos, entreCu
                             key={s2.clave}
                             type="monotone"
                             dataKey={s2.clave}
-                            name={`${formatearCursoAcademico(s2.curso)} · ${s2.seleccion.nivel} - ${s2.seleccion.asignatura}`}
+                            name={`${formatearCursoAcademico(s2.curso)} · ${nombreDe(s2.seleccion)}`}
                             stroke={colores[i % colores.length]}
                             strokeWidth={3}
                             dot={{ fill: colores[i % colores.length], r: 5 }}
                           />
                         ))
-                      : seleccionesEvolucion.map((sel, idx) => (
+                      : series.map((sel, idx) => (
                           <Line
                             key={idx}
                             type="monotone"
                             dataKey={`notaMedia_${idx}`}
-                            name={`${sel.nivel} - ${sel.asignatura}`}
+                            name={nombreDe(sel)}
                             stroke={colores[idx % colores.length]}
                             strokeWidth={3}
                             dot={{ fill: colores[idx % colores.length], r: 5 }}

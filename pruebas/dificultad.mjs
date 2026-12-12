@@ -7,7 +7,7 @@
  * como si fueran asignaturas, y que ESTA lista y la tarjeta de KPIs cuenten lo
  * mismo — porque hasta ahora no lo hacían.
  */
-import { analizarDificultad } from '../src/nucleo/dificultad.js';
+import { analizarDificultad, analizarDificultadDelMomento } from '../src/nucleo/dificultad.js';
 import { calcularKPIs } from '../src/nucleo/kpi.js';
 import { parseCSV } from '../src/nucleo/csv.js';
 import { procesarDatos } from '../src/nucleo/datos.js';
@@ -111,6 +111,35 @@ seccion('5. Sin datos, no revienta');
 {
   comprobar('sin trimestre devuelve las tres cajas vacías',
     analizarDificultad(null, opc).todas.length === 0);
+}
+
+seccion('En modo TODOS se miran las DOS etapas del momento');
+{
+  /* Se analizaba solo el fichero seleccionado, que es de una etapa: en TODOS la
+     lista era la de elemental bajo un botón que decía «TODOS», y el informe
+     PDF se dejaba sin decirlo la sección de profesional (12/12/2026). */
+  const uno = (trimestre, curso, nivel, asignatura) => procesarDatos(parseCSV(csv({ trimestre, curso, filas: [
+    fila({ tipo: 'GLOBAL', nivel: 'GLOBAL', asignatura: 'Total', registros: 20, media: 7 }),
+    fila({ tipo: 'GLOBAL_ASIG', nivel: 'GLOBAL', asignatura, registros: 20, media: 5, aprobados: 0.5, suspendidos: 0.5 }),
+    fila({ tipo: 'CURSO_TOTAL', nivel, asignatura: 'Total', registros: 20, media: 7 }),
+    fila({ tipo: 'CURSO_ASIG', nivel, asignatura, registros: 20, media: 5, aprobados: 0.5, suspendidos: 0.5 })
+  ] })));
+  const datosCompletos = {}, trimestresDisponibles = [];
+  [['1EV', '26/27', '1EEM', 'Coro'], ['1EV', '26/27', '1EPM', 'Armonía'], ['1EV', '25/26', '1EPM', 'Historia']]
+    .forEach((x) => { const p = uno(...x); datosCompletos[p.trimestre] = p.datos; trimestresDisponibles.push(p.trimestre); });
+  const ver = (modoEtapa, vista) => analizarDificultadDelMomento({ datosCompletos, trimestresDisponibles,
+    trimestreSeleccionado: '1EV-2627-EEM', umbrales: UMBRALES, vista, modoEtapa })
+    .dificiles.map((x) => x.nivel + ' ' + x.asignatura).sort().join(' | ');
+
+  comprobar('CANDADO: salen las dos, y solo las de este curso académico',
+    ver('TODOS', 'niveles') === '1EEM Coro | 1EPM Armonía', ver('TODOS', 'niveles'));
+  comprobar('y en la vista global cada GLOBAL dice de qué etapa es',
+    ver('TODOS', 'global') === 'GLOBAL EEM Coro | GLOBAL EPM Armonía', ver('TODOS', 'global'));
+  comprobar('con una sola etapa, como siempre', ver('EEM', 'niveles') === '1EEM Coro'
+    && ver('EEM', 'global') === 'GLOBAL Coro', ver('EEM', 'global'));
+  comprobar('sin fichero seleccionado no hay análisis',
+    analizarDificultadDelMomento({ datosCompletos, trimestresDisponibles, trimestreSeleccionado: null,
+      umbrales: UMBRALES, vista: 'niveles', modoEtapa: 'TODOS' }) === null);
 }
 
 terminar('el análisis de dificultad, y que cuadre con los KPIs.');

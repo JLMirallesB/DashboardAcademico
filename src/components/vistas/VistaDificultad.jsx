@@ -8,7 +8,7 @@
 import React from 'react';
 
 
-export const VistaDificultad = ({ analisisDificultad, vistaDificultad, setVistaDificultad, trimestreSeleccionado, t }) => (
+export const VistaDificultad = ({ analisisDificultad, vistaDificultad, setVistaDificultad, rotulo, t }) => (
   <div className="max-w-7xl mx-auto">
     <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
       <div className="flex items-center justify-between mb-4">
@@ -41,7 +41,7 @@ export const VistaDificultad = ({ analisisDificultad, vistaDificultad, setVistaD
       {/* Selector de trimestre */}
       <div className="mb-6 p-3 bg-gray-50 rounded-lg">
         <span className="text-sm font-medium text-gray-700">
-          {t('trimester')}: <span className="font-bold">{trimestreSeleccionado}</span>
+          {t('trimester')}: <span className="font-bold">{rotulo}</span>
         </span>
       </div>
 

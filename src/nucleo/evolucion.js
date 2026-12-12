@@ -53,12 +53,23 @@ export const trimestreDe = (trimestres, momento, etapa) => {
   return (trimestres || []).find((t) => esDelMomento(t, momento)) || null;
 };
 
-/** De qué etapa es una serie. Un nivel lo lleva en el nombre («3EPM»);
- *  `GLOBAL` no, y entonces es la etapa que se está mirando. Sin esto se pedía
- *  el fichero «de cualquier etapa» y salía el primero cargado: en modo EPM, la
- *  línea GLOBAL pintaba la media de elemental. */
-const etapaDeSerie = (nivel, modoEtapa) =>
-  detectarEtapa(nivel) || (modoEtapa && modoEtapa !== 'TODOS' ? modoEtapa : null);
+/** De qué etapa es una serie. Puede decirlo ella misma (`etapa`, ver
+ *  `seriesDeSelecciones`) o llevarlo en el nivel («3EPM»); `GLOBAL` a secas no,
+ *  y entonces es la etapa que se está mirando. Sin esto se pedía el fichero
+ *  «de cualquier etapa» y salía el primero cargado: en modo EPM, la línea
+ *  GLOBAL pintaba la media de elemental. */
+const etapaDeSerie = (sel, modoEtapa) =>
+  sel.etapa || detectarEtapa(sel.nivel) || (modoEtapa && modoEtapa !== 'TODOS' ? modoEtapa : null);
+
+/** El fichero de una serie en un momento, SIN el respaldo de `trimestreDe`: si
+ *  su etapa no tiene esa evaluación —la FI es de elemental, la OR de
+ *  profesional— no hay dato, y poner el de la otra sería pintar a otra gente.
+ *  Solo vale el de otra clave si el fichero no dice de qué etapa es. */
+const trimestreDeSerie = (trimestres, momento, etapa) => {
+  const t = trimestreDe(trimestres, momento, etapa);
+  const suya = t && (parseTrimestre(t) || {}).etapa;
+  return etapa && suya && suya !== etapa ? null : t;
+};
 
 /** Los momentos que hay que pintar, ya filtrados por el modo de etapa. */
 const ejeDe = (trimestresDisponibles, modoEtapa) => {
@@ -97,7 +108,7 @@ export const serieEvolucionSelecciones = ({
     selecciones.forEach((sel, idx) => {
       /* Cada selección busca el fichero de SU etapa. Es lo que permite que
          una línea de 1EEM y otra de 1EPM compartan el mismo eje sin pisarse. */
-      const trim = trimestreDe(trimestresDisponibles, m, etapaDeSerie(sel.nivel, modoEtapa));
+      const trim = trimestreDeSerie(trimestresDisponibles, m, etapaDeSerie(sel, modoEtapa));
       const d = trim && datosCompletos[trim] &&
                 datosCompletos[trim][sel.nivel] &&
                 datosCompletos[trim][sel.nivel][sel.asignatura];
@@ -226,8 +237,8 @@ export const serieEntreCursos = ({
   const puntos = evaluaciones.map((ev) => {
     const punto = { evaluacion: ev };
     series.forEach((s) => {
-      const trim = trimestreDe(relevantes, { base: ev, curso: s.curso },
-                               detectarEtapa(s.seleccion.nivel));
+      const trim = trimestreDeSerie(relevantes, { base: ev, curso: s.curso },
+                                    etapaDeSerie(s.seleccion, modoEtapa));
       const d = trim && datosCompletos[trim] &&
                 datosCompletos[trim][s.seleccion.nivel] &&
                 datosCompletos[trim][s.seleccion.nivel][s.seleccion.asignatura];

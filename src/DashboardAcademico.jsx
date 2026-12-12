@@ -15,8 +15,9 @@ import AlertasCurso from './components/vistas/AlertasCurso.jsx';
 import FamiliasAsignaturas from './components/vistas/FamiliasAsignaturas.jsx';
 import { ResumenEjecutivo } from './components/vistas/ResumenEjecutivo.jsx';
 import { senalesDelTrimestre } from './nucleo/senales.js';
-import { analizarDificultad } from './nucleo/dificultad.js';
+import { analizarDificultadDelMomento } from './nucleo/dificultad.js';
 import { serieEvolucionNiveles } from './nucleo/evolucion.js';
+import { ajustarSelecciones, ajustarSeleccionesEvolucion } from './nucleo/selecciones.js';
 import { compararTrimestres, esAgregado, mismoMomento, cursosDe, momentosDe, esDelMomento, parseTrimestre as parseClave } from './nucleo/texto.js';
 
 import { paresDe, porPares, porNiveles, paresMasFuertes, porMomentos } from './nucleo/correlaciones.js';
@@ -300,6 +301,14 @@ const DashboardAcademico = () => {
      escribirlo nunca deja al usuario sin saber de qué año habla. */
   const rotularMomento = useCallback(
     (m) => rotularMomentoComun(m, hayVariosCursos), [hayVariosCursos]);
+
+  /* De qué habla la vista. «Dificultad» en modo TODOS mira las dos etapas del
+     momento, así que no puede rotularse con el fichero de una. */
+  const rotuloDeLaVista = useMemo(() => {
+    const m = modoEtapa === 'TODOS' && vistaActual === 'dificultad'
+      ? momentosDisponibles.find((x) => esDelMomento(trimestreSeleccionado, x)) : null;
+    return m ? rotularMomento(m) : rotuloTrimestre(trimestreSeleccionado);
+  }, [modoEtapa, vistaActual, momentosDisponibles, trimestreSeleccionado, rotularMomento, rotuloTrimestre]);
 
   /* El eje de una gráfica recibe la CLAVE interna del momento —«2526·1EV»—,
      que es un identificador, no un rótulo. Sin esto salía tal cual delante del
@@ -845,6 +854,22 @@ const DashboardAcademico = () => {
     }
   }, [modoEtapa, trimestresDisponibles, trimestreSeleccionado]);
 
+  /* Ninguna selección de la etapa que no se está mirando: su desplegable no
+     la ofrece y enseñaría otra en su lugar. Ver `nucleo/selecciones.js`. Con
+     «comparar niveles» encendido las pone el efecto de abajo. */
+  useEffect(() => {
+    if (compararNiveles) return;
+    const ajustadas = ajustarSelecciones({ selecciones, modoEtapa, trimestreSeleccionado,
+      trimestresDisponibles, datosCompletos });
+    if (ajustadas !== selecciones) setSelecciones(ajustadas);
+  }, [selecciones, compararNiveles, modoEtapa, trimestreSeleccionado, trimestresDisponibles, datosCompletos]);
+
+  useEffect(() => {
+    const ajustadas = ajustarSeleccionesEvolucion({ selecciones: seleccionesEvolucion, modoEtapa,
+      trimestresDisponibles, datosCompletos });
+    if (ajustadas !== seleccionesEvolucion) setSeleccionesEvolucion(ajustadas);
+  }, [seleccionesEvolucion, modoEtapa, trimestresDisponibles, datosCompletos]);
+
   // Actualizar selecciones cuando cambia modoEtapa y compararNiveles está activo
   useEffect(() => {
     if (compararNiveles && trimestreSeleccionado && nivelesSinGlobalEtapa.length > 0) {
@@ -1280,11 +1305,9 @@ const DashboardAcademico = () => {
      Antes eran 90 líneas dentro de este render, y por eso no había forma de
      ejercitarlo. */
   const analisisDificultad = useMemo(
-    () => (trimestreSeleccionado && datosCompletos[trimestreSeleccionado])
-      ? analizarDificultad(datosCompletos[trimestreSeleccionado],
-          { umbrales, vista: vistaDificultad, modoEtapa })
-      : null,
-    [trimestreSeleccionado, datosCompletos, umbrales, vistaDificultad, modoEtapa]);
+    () => analizarDificultadDelMomento({ datosCompletos, trimestresDisponibles,
+      trimestreSeleccionado, umbrales, vista: vistaDificultad, modoEtapa }),
+    [trimestreSeleccionado, trimestresDisponibles, datosCompletos, umbrales, vistaDificultad, modoEtapa]);
 
   // Datos de tendencias transversales para el PDF
   const tendenciasParaPDF = useMemo(() => {
@@ -2064,7 +2087,7 @@ const DashboardAcademico = () => {
                 ? (momentosDisponibles.length === 1
                     ? rotularMomento(momentosDisponibles[0])
                     : t('ctxVariosMomentos'))
-                : rotuloTrimestre(trimestreSeleccionado)}
+                : rotuloDeLaVista}
             </span>
           )}
         </h2>
@@ -2495,7 +2518,7 @@ const DashboardAcademico = () => {
           analisisDificultad={analisisDificultad}
           vistaDificultad={vistaDificultad}
           setVistaDificultad={setVistaDificultad}
-          trimestreSeleccionado={trimestreSeleccionado}
+          rotulo={rotuloDeLaVista}
           t={t}
         />
       )}

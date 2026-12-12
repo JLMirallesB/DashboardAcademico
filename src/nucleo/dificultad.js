@@ -10,8 +10,25 @@
  * esta lista den cifras distintas de lo mismo.
  */
 
-import { esAgregado, normalizar } from './texto.js';
+import { esAgregado, normalizar, mismoMomento, getTrimestreEtapa } from './texto.js';
 import { calcularResultado, detectarEtapa } from './estadistica.js';
+
+/** Ordena y reparte en las tres cajas. */
+const repartir = (asignaturas) => {
+  /* Primero lo que preocupa. Dentro de cada caja, por nota media ascendente:
+     lo más bajo arriba, que es por donde se empieza a mirar. */
+  const orden = { 'DIFÍCIL': 0, 'NEUTRAL': 1, 'FÁCIL': 2 };
+  asignaturas.sort((a, b) => {
+    if (orden[a.categoria] !== orden[b.categoria]) return orden[a.categoria] - orden[b.categoria];
+    return a.notaMedia - b.notaMedia;
+  });
+  return {
+    dificiles: asignaturas.filter((a) => a.categoria === 'DIFÍCIL'),
+    neutrales: asignaturas.filter((a) => a.categoria === 'NEUTRAL'),
+    faciles: asignaturas.filter((a) => a.categoria === 'FÁCIL'),
+    todas: asignaturas
+  };
+};
 
 /** Analiza las asignaturas de un trimestre y las reparte en tres cajas.
  *
@@ -89,20 +106,39 @@ export const analizarDificultad = (datos, opciones) => {
     });
   });
 
-  /* Primero lo que preocupa. Dentro de cada caja, por nota media ascendente:
-     lo más bajo arriba, que es por donde se empieza a mirar. */
-  const orden = { 'DIFÍCIL': 0, 'NEUTRAL': 1, 'FÁCIL': 2 };
-  asignaturas.sort((a, b) => {
-    if (orden[a.categoria] !== orden[b.categoria]) return orden[a.categoria] - orden[b.categoria];
-    return a.notaMedia - b.notaMedia;
-  });
+  return repartir(asignaturas);
+};
 
-  return {
-    dificiles: asignaturas.filter((a) => a.categoria === 'DIFÍCIL'),
-    neutrales: asignaturas.filter((a) => a.categoria === 'NEUTRAL'),
-    faciles: asignaturas.filter((a) => a.categoria === 'FÁCIL'),
-    todas: asignaturas
-  };
+/** Lo mismo, para lo que el usuario está mirando.
+ *
+ * Con una etapa es el fichero seleccionado. En modo TODOS son los DOS ficheros
+ * de ese momento: antes se analizaba solo el seleccionado, así que la lista era
+ * la de una etapa bajo un botón que decía «TODOS», y el informe PDF —que la
+ * parte por etapas— se quedaba sin la sección de la otra sin avisar.
+ *
+ * `GLOBAL` existe en los dos ficheros y significa una cosa distinta en cada
+ * uno, así que en TODOS lleva su etapa detrás: «GLOBAL EEM», «GLOBAL EPM».
+ *
+ * @returns lo de `analizarDificultad`, o `null` si no hay fichero seleccionado
+ */
+export const analizarDificultadDelMomento = ({
+  datosCompletos = {}, trimestresDisponibles = [], trimestreSeleccionado,
+  umbrales, vista, modoEtapa
+}) => {
+  if (!trimestreSeleccionado || !datosCompletos[trimestreSeleccionado]) return null;
+  const opciones = { umbrales, vista, modoEtapa };
+  if (modoEtapa !== 'TODOS') return analizarDificultad(datosCompletos[trimestreSeleccionado], opciones);
+
+  const juntas = [];
+  trimestresDisponibles
+    .filter((t) => datosCompletos[t] && mismoMomento(t, trimestreSeleccionado))
+    .forEach((t) => {
+      const etapa = getTrimestreEtapa(t);
+      analizarDificultad(datosCompletos[t], opciones).todas.forEach((a) => {
+        juntas.push(a.nivel === 'GLOBAL' && etapa ? { ...a, nivel: `GLOBAL ${etapa}` } : a);
+      });
+    });
+  return repartir(juntas);
 };
 
 export { esAgregado, normalizar };
