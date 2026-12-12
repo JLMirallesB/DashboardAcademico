@@ -159,6 +159,8 @@ export const tablaRecuento = (serie, rotulos = {}) => {
 
   const avisos = [];
 
+  if ((serie.omitidos || []).length && rotulos.avisoExtraordinaria) avisos.push(rotulos.avisoExtraordinaria);
+
   /* Un punto sin ninguna asignatura clasificada enseña «0 difíciles», que en
      una tabla al lado de un 4 y un 3 parece el mejor momento del curso. */
   const sinClasificar = puntos.filter((p) => !p.total);

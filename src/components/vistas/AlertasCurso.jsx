@@ -189,6 +189,12 @@ const AlertasCurso = ({ serie, t, rotularMomento }) => {
           </ResponsiveContainer>
         </div>
 
+        {/* Un momento cargado que no sale en la gráfica se dice: callarlo se
+            leería como que no está. */}
+        {(serie.omitidos || []).length > 0 && (
+          <p className="mt-3 text-xs text-gray-500 max-w-3xl">{t('alrSinExtraordinaria')}</p>
+        )}
+
         <div className="mt-6 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {puntos.map((p) => (
             <div key={p.momento.clave} className="border border-gray-200 rounded-lg p-4">

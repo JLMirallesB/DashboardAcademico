@@ -188,8 +188,20 @@ export const ORDEN_EVALUACION = {
      Sin esto los tres caían a 99 y empataban: el eje del tiempo los colocaba
      en el orden en que se cargaron los ficheros, y una evolución dibujada al
      revés no da ningún error. */
-  'FI': 4, 'OR': 4, 'EX': 5
+  'FI': 4, 'OR': 4, 'EX': 5,
+  /* La foto definitiva de profesional. Caía a 99 y quedaba la última por
+     casualidad, empatando con cualquier código desconocido. */
+  'OR+EX': 6
 };
+
+/** ¿Esta evaluación trae SOLO lo que se llevó suspendido?
+ *
+ *  Es la extraordinaria: lo aprobado en la ordinaria ya no aparece en ella.
+ *  Sus cifras son ciertas, pero no son las del centro, así que no se pueden
+ *  poner en fila con las demás: con datos reales, las catorce asignaturas que
+ *  traía estaban «en rojo», doce «empeoraban» de golpe y al momento siguiente
+ *  se arreglaban todas. */
+export const esSoloRecuperacion = (base) => String(base || '').toUpperCase().trim() === 'EX';
 
 export const ordenDeEvaluacion = (base) =>
   ORDEN_EVALUACION[String(base || '').toUpperCase().trim()] ?? 99;

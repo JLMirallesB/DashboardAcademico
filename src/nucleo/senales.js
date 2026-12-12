@@ -43,7 +43,7 @@
  * mucho. Es la diferencia entre una anécdota y algo estructural.
  */
 
-import { esAgregado, parseTrimestre } from './texto.js';
+import { esAgregado, parseTrimestre, mismoMomento, getTrimestreEtapa } from './texto.js';
 import { detectarEtapa } from './estadistica.js';
 
 const esNumero = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -165,14 +165,39 @@ const asignaturasDe = (datosTrimestre, modoEtapa, umbrales) => {
 const claveDe = (nivel, asignatura) =>
   `${String(nivel).toUpperCase()}|${String(asignatura).trim().toLowerCase()}`;
 
-/** En cuántos momentos del curso esta asignatura ha estado en rojo.
- *  Sale de la serie de alertas, que es quien recorre todas las evaluaciones. */
-const vecesEnRojo = (serieAlertas, nivel, asignatura) => {
+/** En cuántas evaluaciones DE ESTE CURSO esta asignatura ha estado en rojo.
+ *  Sale de la serie de alertas, que es quien recorre todas las evaluaciones.
+ *
+ *  · De este curso, y no de todos los cargados: lo del año pasado es otra
+ *    gente y ya tiene su propio motivo, `otraCohorte`. Contándolo en los dos
+ *    sitios, un solo hecho pesaba como dos.
+ *  · La ordinaria y la foto definitiva (`OR+EX`) son la misma evaluación antes
+ *    y después de recuperar: cuentan una vez. */
+const vecesEnRojo = (serieAlertas, nivel, asignatura, curso) => {
   if (!serieAlertas || !Array.isArray(serieAlertas.puntos)) return 0;
   const clave = claveDe(nivel, asignatura);
-  return serieAlertas.puntos.filter((p) =>
-    (p.listaDificiles || []).some((a) => claveDe(a.nivel, a.asignatura) === clave)
-  ).length;
+  const evaluaciones = new Set();
+  serieAlertas.puntos.forEach((p, i) => {
+    const m = p.momento || {};
+    if (curso && m.curso && m.curso !== curso) return;
+    if (!(p.listaDificiles || []).some((a) => claveDe(a.nivel, a.asignatura) === clave)) return;
+    const base = m.base || p.evaluacion || String(i);
+    evaluaciones.add(base === 'OR+EX' ? 'OR' : base);
+  });
+  return evaluaciones.size;
+};
+
+/** ¿Este cambio es el que LLEGA al momento que se mira, dentro del curso?
+ *  El cuadro es «qué merece mirarse» de una evaluación: enseñaba también los
+ *  saltos de todas las demás —con dos cursos cargados, la primera de este año
+ *  salía llena de cambios del anterior—. Y de un curso académico al siguiente
+ *  no hay salto: la final de 3.º del año pasado y la primera de 3.º de este son
+ *  personas distintas. */
+const llegaA = (cambio, yo) => {
+  const { deMomento: de, aMomento: a } = cambio;
+  if (!de || !a || !yo) return true;
+  return a.base === yo.base && (a.curso || null) === (yo.curso || null)
+    && (de.curso || null) === (a.curso || null);
 };
 
 /** La misma asignatura y el mismo curso, en OTRO curso académico.
@@ -240,6 +265,7 @@ export const senalesDelTrimestre = ({
   if (!datos) return [];
 
   const senales = [];
+  const yo = parseTrimestre(trimestreSeleccionado);
   const asignaturas = asignaturasDe(datos, modoEtapa, umbrales);
 
   /* La mediana del alumnado por asignatura. Sirve para poder decir «afecta a
@@ -284,7 +310,7 @@ export const senalesDelTrimestre = ({
 
   asignaturas.forEach(({ nivel, asignatura, etapa, stats }) => {
     const comunes = () => {
-      const veces = vecesEnRojo(serieAlertas, nivel, asignatura);
+      const veces = vecesEnRojo(serieAlertas, nivel, asignatura, yo && yo.curso);
       const otra = enOtraCohorte({ trimestresDisponibles, datosCompletos,
         trimestreSeleccionado, nivel, asignatura, umbrales });
       return { veces, otra };
@@ -379,8 +405,9 @@ export const senalesDelTrimestre = ({
   /* Las que entran en rojo entre una evaluación y la siguiente. Van aparte
      porque no son un estado, son un cambio, y un cambio pesa distinto. */
   if (serieAlertas && Array.isArray(serieAlertas.cambios)) {
-    serieAlertas.cambios.forEach((c) => {
+    serieAlertas.cambios.filter((c) => llegaA(c, yo)).forEach((c) => {
       (c.entran || []).forEach((a) => {
+        if (modoEtapa && modoEtapa !== 'TODOS' && detectarEtapa(a.nivel) !== modoEtapa) return;
         const otra = enOtraCohorte({ trimestresDisponibles, datosCompletos,
           trimestreSeleccionado, nivel: a.nivel, asignatura: a.asignatura, umbrales });
         const motivos = [];
@@ -427,15 +454,37 @@ export const senalesDelTrimestre = ({
     });
   });
 
-  /* Orden: primero lo más sólido. A igual solidez, lo que afecta a más gente;
-     y a igualdad de todo, por clave, para que dos ejecuciones den la misma
-     lista y la pantalla no baile entre recargas. */
-  return senales.sort((a, b) => {
-    if (b.solidez.puntos !== a.solidez.puntos) return b.solidez.puntos - a.solidez.puntos;
-    const ra = a.cifras.registros || 0, rb = b.cifras.registros || 0;
-    if (rb !== ra) return rb - ra;
-    return a.clave < b.clave ? -1 : (a.clave > b.clave ? 1 : 0);
-  });
+  return ordenarSenales(senales);
+};
+
+/* Orden: primero lo más sólido. A igual solidez, lo que afecta a más gente; y a
+   igualdad de todo, por clave, para que dos ejecuciones den la misma lista y la
+   pantalla no baile entre recargas. */
+const ordenarSenales = (senales) => senales.sort((a, b) => {
+  if (b.solidez.puntos !== a.solidez.puntos) return b.solidez.puntos - a.solidez.puntos;
+  const ra = a.cifras.registros || 0, rb = b.cifras.registros || 0;
+  if (rb !== ra) return rb - ra;
+  return a.clave < b.clave ? -1 : (a.clave > b.clave ? 1 : 0);
+});
+
+/** Las señales de lo que se está mirando: un fichero, o los dos del momento.
+ *
+ *  En modo TODOS se miraba solo el seleccionado, así que las medias y los
+ *  suspensos eran los de elemental y los cambios, los de las dos etapas. Cada
+ *  fichero se analiza CON SU ETAPA —la mediana de alumnado y la dispersión
+ *  típica son de una población, y juntar las dos no describe ninguna— y luego
+ *  se ordena todo junto.
+ *
+ * @param opciones  lo de `senalesDelTrimestre`, con `correlacionesCompletas`
+ *                  ({ fichero: [...] }) en vez de `correlaciones`
+ */
+export const senalesDeUnMomento = ({ correlacionesCompletas = {}, ...o } = {}) => {
+  const de = (trimestre, modoEtapa) => senalesDelTrimestre({ ...o, modoEtapa,
+    trimestreSeleccionado: trimestre, correlaciones: correlacionesCompletas[trimestre] || [] });
+  if (o.modoEtapa !== 'TODOS' || !o.trimestreSeleccionado) return de(o.trimestreSeleccionado, o.modoEtapa);
+  return ordenarSenales((o.trimestresDisponibles || [])
+    .filter((t) => mismoMomento(t, o.trimestreSeleccionado))
+    .flatMap((t) => de(t, getTrimestreEtapa(t) || 'TODOS')));
 };
 
 export { esAgregado };
