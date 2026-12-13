@@ -175,7 +175,9 @@ export const fichaDelInforme = ({
      van en dos filas: un fichero de elemental mirado en modo TODOS produce un
      informe que suma elemental y profesional. */
   filas.push([rot('fichaEtapa'), p && p.etapa ? rot(p.etapa) : SIN_DATO]);
-  filas.push([rot('fichaModoEtapa'), modoEtapa ? rot(String(modoEtapa)) : SIN_DATO]);
+  /* Si dicen lo mismo, con una basta: «Etapa: EEM» dos veces seguidas parecía
+     una errata. */
+  if ((modoEtapa || null) !== ((p && p.etapa) || null)) filas.push([rot('fichaModoEtapa'), modoEtapa ? rot(String(modoEtapa)) : SIN_DATO]);
 
   /* ---- Cuántos ficheros hay, y cuáles ---- */
 

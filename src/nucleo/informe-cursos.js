@@ -187,15 +187,17 @@ export const tablaEntreCursos = ({
     const c = candidatos.find((x) => x.base === yo.base && x.curso === curso);
     return cifrasDelCentro(c ? datosCompletos[c.clave] : null);
   };
-  const ref = cifrasDe(yo.curso);
 
-  const filas = comparables.map((curso) => {
+  /* Cada curso, menos el ANTERIOR. Hasta el 13/12/2026 era al revés —todos
+     menos el elegido— y la fila del año pasado decía «+0.42»: quien la leía
+     entendía que habíamos subido, y habíamos bajado. */
+  const filas = comparables.map((curso, i) => {
     const c = cifrasDe(curso);
-    /* La fila de referencia no se resta consigo misma. Un «+0,00» ahí sería
-       una medición que nadie ha hecho —el patrón no se mide contra el patrón—
-       y un «—» sería mentira, porque dato hay. La casilla se deja vacía y el
-       aviso de abajo dice cuál es la referencia. */
-    const esRef = curso === yo.curso;
+    const ref = i ? cifrasDe(comparables[i - 1]) : null;
+    /* El primero no tiene con quién compararse. Un «+0,00» ahí sería una
+       medición que nadie ha hecho, y un «—» sería mentira, porque dato hay:
+       la casilla se deja vacía. */
+    const esRef = !ref;
     return [
       cursoLegible(curso),
       nota(c.notaMedia),

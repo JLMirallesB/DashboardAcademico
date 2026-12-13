@@ -44,9 +44,17 @@ export const ReportModal = ({
   progressMessage = '',
   agrupacionesDisponibles = [],
   trimestresCount = 1,
+  evaluaciones = [],
+  evaluacionActual = '',
+  onEvaluacionChange,
+  rotularMomento = (m) => m.clave,
+  ficheros = [],
+  variasEtapas = true,
+  sinDepartamento = [],
   t
 }) => {
   if (!isOpen) return null;
+  const tipo = config.tipo || 'completo';
 
   // Helper para actualizar config
   const updateConfig = (key, value) => {
@@ -62,6 +70,38 @@ export const ReportModal = ({
         </div>
 
         <div className="p-6 space-y-6">
+          {/* Qué informe. Lo primero: de esto depende todo lo demás. */}
+          <div>
+            <h3 className="font-bold text-gray-900 mb-3">{t('infTipo')}</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3" role="radiogroup" aria-label={t('infTipo')}>
+              {[['completo', 'infCompleto'], ['claustro', 'infClaustro'], ['departamentos', 'infDepartamentos']].map(([clave, rotulo]) => (
+                <button key={clave} role="radio" aria-checked={tipo === clave} onClick={() => updateConfig('tipo', clave)}
+                  className={`text-left rounded-lg border p-3 transition-colors ${tipo === clave
+                    ? 'border-gray-900 ring-1 ring-gray-900 bg-white' : 'border-gray-200 bg-gray-50 hover:border-gray-400'}`}>
+                  <span className="block text-sm font-semibold text-gray-900">{t(rotulo)}</span>
+                  <span className="block text-xs text-gray-500 mt-1">{t(rotulo + 'Desc')}</span>
+                </button>
+              ))}
+            </div>
+            <label className="mt-4 flex items-center gap-2 text-sm text-gray-700">
+              {t('infEvaluacion')}
+              <select value={evaluacionActual} onChange={(e) => onEvaluacionChange?.(e.target.value)}
+                className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-900 bg-white">
+                {evaluaciones.map((m) => <option key={m.clave} value={m.clave}>{rotularMomento(m)}</option>)}
+              </select>
+            </label>
+            {tipo !== 'completo' && (
+              <div className="mt-3 bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm text-gray-700 space-y-1">
+                <p>{t('infEntran')} <strong>{ficheros.join(' · ')}</strong></p>
+                {!variasEtapas && <p className="text-amber-700">{t('infFaltaEtapa')}</p>}
+                {tipo === 'departamentos' && <p>{t('infOptativasFuera')}</p>}
+                {tipo === 'departamentos' && sinDepartamento.length > 0 && (
+                  <p className="text-amber-700">{t('infSinDepartamento')} <strong>{sinDepartamento.join(' · ')}</strong></p>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Datos del centro */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -91,6 +131,7 @@ export const ReportModal = ({
             </div>
           </div>
 
+          {tipo === 'completo' && (<>
           {/* Secciones del informe */}
           <div>
             <h3 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
@@ -138,9 +179,14 @@ export const ReportModal = ({
                   label={t('includeCorrelations') || 'Correlaciones (detalle)'}
                 />
                 <CheckboxOption
-                  checked={config.incluirComparativaTransversal !== false}
+                  checked={config.incluirTablaNiveles !== false}
+                  onChange={(e) => updateConfig('incluirTablaNiveles', e.target.checked)}
+                  label={t('infTablaNiveles')}
+                />
+                <CheckboxOption
+                  checked={!!config.incluirComparativaTransversal}
                   onChange={(e) => updateConfig('incluirComparativaTransversal', e.target.checked)}
-                  label={t('includeTransversalComparison') || 'Comparativa transversal'}
+                  label={t('infLineas')}
                 />
                 <CheckboxOption
                   checked={config.incluirDatosAsignaturas !== false}
@@ -222,7 +268,7 @@ export const ReportModal = ({
               />
               <div className="flex items-center gap-2">
                 <CheckboxOption
-                  checked={config.incluirEvolucionNotas !== false && trimestresCount >= 2}
+                  checked={!!config.incluirEvolucionNotas && trimestresCount >= 2}
                   onChange={(e) => updateConfig('incluirEvolucionNotas', e.target.checked)}
                   disabled={trimestresCount < 2}
                   label={t('includeGradeEvolution') || 'Evolución de notas medias'}
@@ -234,7 +280,7 @@ export const ReportModal = ({
                 )}
               </div>
               <CheckboxOption
-                checked={config.incluirDistribucionNotas !== false}
+                checked={!!config.incluirDistribucionNotas}
                 onChange={(e) => updateConfig('incluirDistribucionNotas', e.target.checked)}
                 label={t('includeDistributionCharts') || 'Distribución de notas por asignatura'}
               />
@@ -301,7 +347,10 @@ export const ReportModal = ({
             </div>
           )}
 
+          </>)}
+
           {/* Información sobre orientación */}
+          {tipo === 'completo' && (
           <div className="bg-gray-100 border border-gray-200 rounded-lg p-4 flex items-start gap-3">
             <svg className="w-5 h-5 text-gray-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -315,6 +364,7 @@ export const ReportModal = ({
               </p>
             </div>
           </div>
+          )}
         </div>
 
         {/* Botones */}

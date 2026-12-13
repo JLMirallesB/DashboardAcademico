@@ -176,7 +176,7 @@ seccion('3. Las cuatro columnas: la razón de ser de esta sección');
     t.vacio === false && t.filas.length === 1 && t.cabecera.length === 6,
     JSON.stringify(t.cabecera));
   comprobar('el salto se rotula con los dos momentos',
-    celda(t, 0, COL.salto) === '2627 · 1EV → 2627 · 2EV', celda(t, 0, COL.salto));
+    celda(t, 0, COL.salto) === '2627 · 1EV a 2627 · 2EV', celda(t, 0, COL.salto));
   comprobar('CANDADO: cada rótulo de fuera está sobre SU columna',
     t.cabecera.join('|') === [R.colSalto, R.colVariacion, R.colEntran, R.colSalen,
                               R.colNuevas, R.colDesaparecidas].join('|'),
@@ -353,7 +353,7 @@ seccion('8. Sin rótulos: se escribe la clave, nunca un hueco');
     t.cabecera[COL.desaparecidas] === 'colDesaparecidas',
     JSON.stringify(t.cabecera));
   comprobar('y el momento, sin función de rótulo, cae a la evaluación',
-    celda(t, 0, COL.salto) === '1EV → 2EV', celda(t, 0, COL.salto));
+    celda(t, 0, COL.salto) === '1EV a 2EV', celda(t, 0, COL.salto));
 
   const r = tablaRecuento(serieA, { colMomento: '   ' });
   comprobar('un rótulo en blanco cuenta como que no lo han pasado',
@@ -386,8 +386,8 @@ seccion('9. Tres evaluaciones: el orden de las filas y el silencio de los avisos
   comprobar('dos saltos, uno por pareja de evaluaciones consecutivas',
     t.filas.length === 2, JSON.stringify(t.filas.map((f) => f[COL.salto])));
   comprobar('CANDADO: y también en el orden del curso, no en cualquiera',
-    celda(t, 0, COL.salto) === '2627 · 1EV → 2627 · 2EV' &&
-    celda(t, 1, COL.salto) === '2627 · 2EV → 2627 · 3EV',
+    celda(t, 0, COL.salto) === '2627 · 1EV a 2627 · 2EV' &&
+    celda(t, 1, COL.salto) === '2627 · 2EV a 2627 · 3EV',
     JSON.stringify(t.filas.map((f) => f[COL.salto])));
   comprobar('CANDADO: cada fila lleva SU variación, con el signo de su dirección',
     celda(t, 0, COL.variacion) === '+1' && celda(t, 1, COL.variacion) === '-1',

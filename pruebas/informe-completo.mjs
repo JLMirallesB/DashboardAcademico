@@ -632,4 +632,40 @@ seccion('15. Las gráficas entran comprimidas, que es de lo que dependía el tam
     (captura.match(/toDataURL\([^)]*\)/) || ['no encuentro la llamada'])[0]);
 }
 
+seccion('Ningún nombre interno en el papel (13/12/2026)');
+{
+  /* «fichaFicherosLista» y «avisoNoAtribuible» salían impresos: el rótulo no se
+     pasaba y el núcleo escribe la clave. Aquí se genera con los textos de
+     verdad y se busca cualquier palabra con forma de clave. */
+  const { translations } = await import('../src/translations.js');
+  const { informeClaustro, trimestresDelMomento } = await import('../src/services/informes/claustro.js');
+  const { informeDepartamentoPDF } = await import('../src/services/informes/departamento.js');
+  const M3 = cargar([ficheroEEM('1EV', '26/27'), ficheroEPM('1EV', '26/27'), ficheroEEM('1EV', '25/26', 0.4), ficheroEEM('2EV', '25/26')]);
+  const sospechosas = (x) => Array.from(new Set((x.match(/\b[a-z]{2,}[A-Z_]\w+|undefined|\bNaN\b|!'/g) || [])));
+  for (const idioma of ['es', 'va']) {
+    const tr = (k) => translations[idioma][k];
+    for (const modoEtapa of ['EEM', 'TODOS']) {
+      let pdf = null, error = null;
+      const trimestre = '1EV-2627-EEM';
+      await generarInformePDF({ trimestreSeleccionado: trimestre, datosCompletos: M3.datosCompletos, trimestresDisponibles: M3.trimestresDisponibles,
+        configInforme: { ...TODAS_LAS_SECCIONES, modoEtapa }, kpisGlobales: calcularKPIsGlobales({ trimestreSeleccionado: trimestre, ...M3, umbrales: UMBRALES, modoEtapa }),
+        correlacionesTrimestre: CORRELACIONES, analisisDificultad: analizarDificultad(M3.datosCompletos[trimestre], { umbrales: UMBRALES, vista: 'niveles', modoEtapa }),
+        umbrales: UMBRALES, serieAlertasPDF: serieAlertas({ ...M3, umbrales: UMBRALES, modoEtapa, vista: 'niveles' }),
+        familiasPDF: agruparPorFamilia(M3.datosCompletos[trimestre], { agrupaciones: {}, modoEtapa, umbrales: UMBRALES, vista: 'global' }),
+        t: tr, onError: (e) => { error = e; }, guardar: (p) => { pdf = p; } });
+      const txt = textoDelPDF(pdf);
+      comprobar(`CANDADO ${idioma}/${modoEtapa}: el completo, limpio`, !error && !sospechosas(txt).length, error ? error.message : sospechosas(txt).join(' · '));
+      if (idioma === 'es') comprobar(`CANDADO ${modoEtapa}: la tabla por cursos trae ${modoEtapa === 'TODOS' ? 'las dos etapas' : 'la suya'}`,
+        txt.includes(tr('infTablaNiveles')) && (modoEtapa !== 'TODOS' || (txt.includes('curso a curso \u2014 EPM') || /curso a curso.{0,4}EPM/.test(txt))));
+    }
+    const c = { datosCompletos: M3.datosCompletos, trimestresDisponibles: M3.trimestresDisponibles, nombreCentro: 'X', t: tr,
+      trimestresDelMomento: trimestresDelMomento(M3.trimestresDisponibles, '1EV-2627-EEM') };
+    const cla = informeClaustro({ ...c, agrupacionesCompletas: {}, correlacionesCompletas: {} });
+    const dep = informeDepartamentoPDF({ ...c, clave: 'voz', umbrales: UMBRALES });
+    [['claustro', cla], ['departamento', dep]].forEach(([n, r]) => comprobar(`CANDADO ${idioma}: el de ${n}, limpio`,
+      !sospechosas(textoDelPDF(r.pdf)).length, sospechosas(textoDelPDF(r.pdf)).join(' · ')));
+    comprobar(`${idioma}: y el del departamento es solo suyo`, !/Viol[ií]n/.test(textoDelPDF(dep.pdf)) && /Lenguaje Musical/.test(textoDelPDF(dep.pdf)));
+  }
+}
+
 terminar('el informe entero, generado de verdad y leído del PDF.');

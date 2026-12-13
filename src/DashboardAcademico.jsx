@@ -31,6 +31,10 @@ import { PreviewModal } from './components/modals/PreviewModal.jsx';
 import { MainLayout } from './components/layout/MainLayout.jsx';
 import { PDFChartRenderer } from './components/pdf/PDFChartRenderer.jsx';
 import { generarInformePDF } from './services/pdfGenerator.js';
+import { informeClaustro, trimestresDelMomento } from './services/informes/claustro.js';
+import { informeDepartamentoPDF } from './services/informes/departamento.js';
+import { DEPARTAMENTOS, asignaturasSinDepartamento } from './nucleo/departamentos.js';
+import { DepartamentosModal } from './components/modals/DepartamentosModal.jsx';
 import { captureChartAsImage, waitForRender } from './utils/chartCapture.js';
 import { VistaKPIs } from './components/vistas/VistaKPIs.jsx';
 import { VistaDificultad } from './components/vistas/VistaDificultad.jsx';
@@ -135,6 +139,9 @@ const DashboardAcademico = () => {
      poder revocarla: si no, cada informe que se genera deja en memoria su
      copia entera —y son megas— hasta que se recarga la página. */
   const [vistaPrevia, setVistaPrevia] = useState(null);
+  /* Los PDF de los departamentos, ya hechos y sin bajar: [{ clave, nombre, url,
+     archivo, paginas }]. */
+  const [informesDepartamentos, setInformesDepartamentos] = useState(null);
   const [configInforme, setConfigInforme] = useState({
     nombreCentro: 'Conservatorio Profesional de Música',
     cursoAcademico: '2024-2025',
@@ -144,7 +151,17 @@ const DashboardAcademico = () => {
     incluirMapaDispersion: true,
     incluirEvolucionCorrelaciones: true,
     incluirCorrelaciones: true,
-    incluirComparativaTransversal: true,
+    /* Las gráficas de diez líneas cruzadas, solo si se piden: su sitio lo
+       ocupa la tabla. */
+    incluirComparativaTransversal: false,
+    incluirTablaNiveles: true,
+    /* Estas tres no estaban aquí: la ventana las daba por marcadas y el
+       generador por apagadas, así que se prometían y no salían. La
+       distribución es una página por asignatura: se enciende a propósito. */
+    incluirAnalisisTendencias: true,
+    incluirEvolucionNotas: true,
+    incluirDistribucionNotas: false,
+    tipo: 'completo',
     incluirDatosAsignaturas: true,
     incluirDificultad: true,
     /* Las secciones que antes no salían del navegador, y el índice. Todas
@@ -1433,6 +1450,40 @@ const DashboardAcademico = () => {
     return resultado;
   }, [trimestreSeleccionado, datosCompletos, nivelesSinGlobalEtapa, configInforme.filtroAgrupaciones, agrupacionesCompletas]);
 
+  /* El claustro y los departamentos: los dos llevan las dos etapas de la misma
+     evaluación, se mire la que se mire en pantalla. */
+  const ficherosDelMomento = useMemo(
+    () => trimestresDelMomento(trimestresDisponibles, trimestreSeleccionado), [trimestresDisponibles, trimestreSeleccionado]);
+  const sinDepartamento = useMemo(
+    () => asignaturasSinDepartamento(datosCompletos, ficherosDelMomento), [datosCompletos, ficherosDelMomento]);
+
+  const handleInformeCorto = useCallback(() => {
+    const comun = { datosCompletos, trimestresDelMomento: ficherosDelMomento, trimestresDisponibles,
+      nombreCentro: configInforme.nombreCentro, fecha: new Date().toLocaleDateString(idioma === 'va' ? 'ca-ES' : 'es-ES'), t };
+    try {
+      if (configInforme.tipo === 'claustro') {
+        const { pdf, nombre, paginas } = informeClaustro({ ...comun, agrupacionesCompletas, correlacionesCompletas });
+        setVistaPrevia({ url: pdf.output('bloburl').toString(), nombre, paginas });
+      } else {
+        setInformesDepartamentos(DEPARTAMENTOS.map(({ clave }) => {
+          const r = informeDepartamentoPDF({ ...comun, clave, umbrales });
+          return r && { clave, nombre: t('dep_' + clave), url: r.pdf.output('bloburl').toString(), archivo: r.nombre, paginas: r.paginas };
+        }).filter(Boolean));
+      }
+      setMostrarModalInforme(false);
+    } catch (error) {
+      console.error('[PDF] Error:', error);
+      alert(`${t('errorGeneratingPDF')}: ${error.message}`);
+    }
+  }, [datosCompletos, ficherosDelMomento, trimestresDisponibles, configInforme.nombreCentro, configInforme.tipo, agrupacionesCompletas,
+      correlacionesCompletas, umbrales, idioma, t]);
+
+  const bajar = (url, nombre) => {
+    const a = document.createElement('a');
+    a.href = url; a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
   // Función para generar informe PDF (versión mejorada con gráficas)
   const handleGenerarInformePDF = useCallback(async () => {
 
@@ -2562,6 +2613,17 @@ const DashboardAcademico = () => {
       </footer>
       </MainLayout>
 
+      <DepartamentosModal
+        informes={informesDepartamentos}
+        onVer={(i) => setVistaPrevia({ url: i.url, nombre: i.archivo, paginas: i.paginas, deLaLista: true })}
+        onDescargar={(i) => bajar(i.url, i.archivo)}
+        onClose={() => {
+          (informesDepartamentos || []).forEach((i) => URL.revokeObjectURL(i.url));
+          setInformesDepartamentos(null);
+        }}
+        t={t}
+      />
+
       {/* Modal de configuración de informe */}
       <PreviewModal
         isOpen={!!vistaPrevia}
@@ -2570,17 +2632,13 @@ const DashboardAcademico = () => {
         paginas={vistaPrevia?.paginas}
         t={t}
         onClose={() => {
-          if (vistaPrevia?.url) URL.revokeObjectURL(vistaPrevia.url);
+          /* El de un departamento sigue en la lista de detrás: su copia se
+             suelta al cerrar la lista, no aquí. */
+          if (vistaPrevia?.url && !vistaPrevia.deLaLista) URL.revokeObjectURL(vistaPrevia.url);
           setVistaPrevia(null);
         }}
         onDownload={() => {
-          if (!vistaPrevia) return;
-          const a = document.createElement('a');
-          a.href = vistaPrevia.url;
-          a.download = vistaPrevia.nombre;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
+          if (vistaPrevia) bajar(vistaPrevia.url, vistaPrevia.nombre);
         }}
       />
 
@@ -2589,7 +2647,14 @@ const DashboardAcademico = () => {
         onClose={() => setMostrarModalInforme(false)}
         config={configInforme}
         onConfigChange={setConfigInforme}
-        onGeneratePDF={handleGenerarInformePDF}
+        onGeneratePDF={(configInforme.tipo || 'completo') === 'completo' ? handleGenerarInformePDF : handleInformeCorto}
+        evaluaciones={momentosDisponibles}
+        evaluacionActual={momentoActual}
+        onEvaluacionChange={cambiarMomento}
+        rotularMomento={rotularMomento}
+        ficheros={ficherosDelMomento.map(rotuloTrimestre)}
+        variasEtapas={ficherosDelMomento.length > 1}
+        sinDepartamento={sinDepartamento}
         isGenerating={generandoInforme}
         progressMessage={progresoInforme}
         agrupacionesDisponibles={agrupacionesDisponiblesPDF}

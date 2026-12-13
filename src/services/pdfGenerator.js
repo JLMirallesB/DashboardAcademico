@@ -16,6 +16,9 @@ import { fichaDelInforme } from '../nucleo/informe-contexto.js';
 import { tablaSenales, notaMetodologica } from '../nucleo/informe-senales.js';
 import { nota, porcentaje, entero, texto, diferencia, conSigno, anchosQueCaben,
          porAsignaturaAgregada, filasComparativaKPI } from '../nucleo/informe.js';
+import { filasTransversales, valoracionDeCelda } from '../nucleo/transversal.js';
+import { cambiosEntreCursos, trimestreAnterior, nivelesDe, esReservado } from '../nucleo/resumen-informe.js';
+import { cambio, cursoConBarra, imprimible } from './informes/lienzo.js';
 import { formatearNombreTrimestre, rotularMomento } from '../utils/formatters.js';
 
 // Constantes de diseño
@@ -242,6 +245,9 @@ export const generarInformePDF = async ({
       avisoExtraordinaria: t('alrSinExtraordinaria') || '',
       avisoNuevas: t('alrNuevasAviso') || '',
       avisoDesaparecidas: t('alrDesaparecidasAviso') || '',
+      avisoNoAtribuible: t('alrNoAtribuible') || '',
+      avisoSinClasificar: t('alrSinClasificarAviso') || '',
+      avisoFicherosDesiguales: t('alrFicherosDesiguales') || '',
       motivos: {
         ausente: t('alrMotivoAusente') || 'Ya no viene en el fichero',
         bajoMinimo: t('alrMotivoBajoMinimo') || 'Tiene menos alumnado del mínimo',
@@ -285,10 +291,12 @@ export const generarInformePDF = async ({
       notaMedia: t('average') || 'Nota media',
       aprobados: t('passed') || '% Aprobados',
       suspensos: t('failed') || '% Suspensos',
-      difNota: t('difference') || 'Dif.',
-      difAprobados: t('difference') || 'Dif.',
-      difSuspensos: t('difference') || 'Dif.',
-      referencia: t('reference') || 'ref.'
+      difNota: t('infCambioNota') || 'Dif. nota',
+      difAprobados: t('infCambioAprobados') || 'Dif. aprobados',
+      difSuspensos: t('infCambioSuspensos') || 'Dif. suspensos',
+      referencia: t('infRefAnterior') || '',
+      sinEvaluacion: t('infSinEvaluacion') || '',
+      noEsCohorte: t('claNotaCohorte') || ''
     };
 
     /* Casi todos son los mismos que usa el resumen de la pantalla. Que el
@@ -338,7 +346,13 @@ export const generarInformePDF = async ({
       fichaEvaluacion: t('reportEvaluation') || 'Evaluación analizada',
       fichaCursoAcademico: t('academicYear') || 'Curso académico',
       fichaEtapa: t('stage') || 'Etapa',
-      fichaModoEtapa: t('stage') || 'Etapa del informe',
+      fichaModoEtapa: t('fichaModoEtapa') || 'Etapas del informe',
+      fichaFicherosLista: t('fichaFicherosLista') || 'Cuáles',
+      fichaAvisoVariosFicheros: t('fichaAvisoVariosFicheros') || '',
+      fichaFiltroVacio: t('fichaFiltroVacio') || '',
+      fichaAvisoFiltroVacio: t('fichaAvisoFiltroVacio') || '',
+      fichaAvisoUmbralesCambiados: t('fichaAvisoUmbralesCambiados') || '',
+      fichaAvisoUmbralSinValor: t('fichaAvisoUmbralSinValor') || '',
       fichaEsteFichero: t('fichaEsteFichero') || 'Fichero de este informe',
       fichaFicherosCargados: t('fichaFicherosCargados') || 'Ficheros cargados',
       fichaFiltroAgrupaciones: t('fichaFiltroAgrupaciones') || 'Filtro por agrupación',
@@ -361,7 +375,7 @@ export const generarInformePDF = async ({
        Y **una sección vacía no se pinta**: media hoja con un título y una
        tabla sin filas no dice «no hay nada que contar», dice «esto está roto».
        El núcleo ya sabe cuándo no tiene nada, y lo dice con `vacio`. */
-    const pintarSeccion = ({ titulo, subtitulo, contenido, color, anchos }) => {
+    const pintarSeccion = ({ titulo, subtitulo, contenido, color, anchos, tam = 8, relleno = 2.5, alPintar }) => {
       if (!contenido || contenido.vacio) return false;
 
       addNewPage(titulo);
@@ -374,9 +388,10 @@ export const generarInformePDF = async ({
       if (subtitulo) {
         pdf.setFontSize(10);
         pdf.setTextColor(...COLORS.textLight);
-        pdf.text(subtitulo, PAGE.margin, contentStartY + 6);
+        const lineasSub = pdf.splitTextToSize(imprimible(subtitulo), contentWidth);
+        pdf.text(lineasSub, PAGE.margin, contentStartY + 6);
         pdf.setTextColor(...COLORS.text);
-        y = contentStartY + 12;
+        y = contentStartY + 8 + lineasSub.length * 4;
       }
 
       autoTable(pdf, {
@@ -385,9 +400,11 @@ export const generarInformePDF = async ({
         body: contenido.filas,
         theme: 'striped',
         headStyles: { fillColor: color || COLORS.primary, fontSize: 9, fontStyle: 'bold' },
-        styles: { fontSize: 8, cellPadding: 2.5 },
+        styles: { fontSize: tam, cellPadding: relleno },
         columnStyles: anchos ? anchosQueCaben(anchos, contentWidth) : undefined,
         margin: { left: PAGE.margin, right: PAGE.margin },
+        rowPageBreak: 'avoid',
+        didParseCell: alPintar,
         didDrawPage: (data) => {
           if (data.pageNumber > currentPage) { currentPage = data.pageNumber; addHeader(); }
           addFooter();
@@ -402,7 +419,8 @@ export const generarInformePDF = async ({
         pdf.setFontSize(8.5);
         pdf.setTextColor(...COLORS.secondary);
         contenido.avisos.forEach((aviso) => {
-          const lineas = pdf.splitTextToSize(String(aviso), contentWidth);
+          if (!aviso) return;
+          const lineas = pdf.splitTextToSize(imprimible(aviso), contentWidth);
           if (ay + lineas.length * 4 > PAGE.height - 20) { addNewPage(); ay = contentStartY; }
           pdf.text(lineas, PAGE.margin, ay);
           ay += lineas.length * 4 + 2;
@@ -432,6 +450,18 @@ export const generarInformePDF = async ({
       }
     });
     const etapasArray = Array.from(etapasEnDatos).sort(); // ['EEM', 'EPM'] o solo una
+
+    /* En modo TODOS el informe es de las dos etapas, y cada una está en su
+       fichero: el de la misma evaluación y el mismo curso. */
+    const ficheros = (() => {
+      const yo = parseTrimestre(trimestreSeleccionado);
+      if ((configInforme.modoEtapa || 'TODOS') !== 'TODOS' || !yo) return [trimestreSeleccionado];
+      const suyos = (trimestresDisponibles || []).filter((k) => {
+        const p = parseTrimestre(k);
+        return p && p.base === yo.base && p.curso === yo.curso && datosCompletos[k];
+      });
+      return suyos.length ? suyos : [trimestreSeleccionado];
+    })();
 
     // Determinar modo efectivo
     const modoEtapaConfig = configInforme.modoEtapa || 'TODOS';
@@ -591,8 +621,11 @@ export const generarInformePDF = async ({
         titulo: t('infSenalesTitulo') || 'Qué merece mirarse',
         contenido: tablaSenales(senales, { limite: limiteSenales, rotulos: rotulosSenales }),
         color: [180, 83, 9],
-        anchos: { 0: { cellWidth: 42 }, 1: { cellWidth: 38 }, 2: { cellWidth: 44 },
-                  3: { cellWidth: 46 }, 4: { cellWidth: 46 }, 5: { cellWidth: 51 } }
+        /* La última columna es la que más texto lleva: estrecha, la tabla no
+           cabía en su página y los avisos acababan solos en la siguiente. */
+        tam: 7.5, relleno: 1.8,
+        anchos: { 0: { cellWidth: 36 }, 1: { cellWidth: 32 }, 2: { cellWidth: 36 },
+                  3: { cellWidth: 40 }, 4: { cellWidth: 38 }, 5: { cellWidth: 85 } }
       });
     }
 
@@ -1006,6 +1039,42 @@ export const generarInformePDF = async ({
       });
     }
 
+    /* Y el detalle, que es lo que sirve para saber dónde mirar: asignatura a
+       asignatura y curso a curso, delante lo que afecta a más gente. Una tabla
+       por etapa: el fichero de la otra, en modo TODOS, es otro. */
+    if (configInforme.incluirEntreCursos !== false) {
+      ficheros.forEach((k) => {
+        const claveAntes = trimestreAnterior(trimestresDisponibles, k);
+        if (!claveAntes) return;
+        const cambios = cambiosEntreCursos({ ahora: datosCompletos[k], antes: datosCompletos[claveAntes], incluye: perteneceAGruposFiltrados });
+        const antes = cursoConBarra(parseTrimestre(claveAntes).curso), ahora = cursoConBarra(parseTrimestre(k).curso);
+        const colores = cambios.filas.map((f) => [cambio(f.ahora.notaMedia, f.antes.notaMedia),
+          cambio(f.ahora.suspendidos, f.antes.suspendidos, { pct: true, masEsPeor: true }), Math.round(f.suspensosDeMas)]);
+        pintarSeccion({
+          titulo: (t('infCambiosTitulo') || 'Qué ha cambiado') + (ficheros.length > 1 ? ` — ${parseTrimestre(k).etapa}` : ''),
+          subtitulo: (t('depFrenteDesc') || '').replace('{n}', 5),
+          color: [67, 56, 202], tam: 8, relleno: 1.6,
+          contenido: {
+            vacio: !cambios.filas.length,
+            cabecera: [t('subject'), t('level'), `${t('average')} ${antes}`, ahora, t('depCambio'), `${t('failed')} ${antes}`, ahora, t('depCambio'), t('depDeMas')],
+            filas: cambios.filas.map((f, i) => [f.asignatura, f.nivel, nota(f.antes.notaMedia), nota(f.ahora.notaMedia), colores[i][0]?.texto || '—',
+              porcentaje(f.antes.suspendidos), porcentaje(f.ahora.suspendidos), (colores[i][1]?.texto || '—').replace(' puntos', ''),
+              colores[i][2] > 0 ? `+${colores[i][2]}` : String(colores[i][2])]),
+            avisos: cambios.sinComparar ? [(t('depSinComparar') || '').replace('{n}', cambios.sinComparar)] : []
+          },
+          anchos: { 0: { cellWidth: 72 }, 1: { cellWidth: 18 }, 2: { cellWidth: 32, halign: 'center' }, 3: { cellWidth: 20, halign: 'center' }, 4: { cellWidth: 22, halign: 'center' },
+                    5: { cellWidth: 34, halign: 'center' }, 6: { cellWidth: 20, halign: 'center' }, 7: { cellWidth: 22, halign: 'center' }, 8: { cellWidth: 27, halign: 'center' } },
+          alPintar: (d) => {
+            if (d.section !== 'body' || !colores[d.row.index]) return;
+            const [cn, cs, n] = colores[d.row.index];
+            const color = d.column.index === 4 ? cn?.color : d.column.index === 7 ? cs?.color
+              : d.column.index === 8 && n ? (n > 0 ? COLORS.danger : COLORS.success) : null;
+            if (color) { d.cell.styles.textColor = color; d.cell.styles.fontStyle = 'bold'; }
+          }
+        });
+      });
+    }
+
     // ========== COMPARATIVA ASIGNATURAS VS CENTRO (SOLO PARA GRUPOS) ==========
     const filtroAgrupacionesActivo = configInforme.filtroAgrupaciones != null && configInforme.filtroAgrupaciones.length > 0;
     if (filtroAgrupacionesActivo) {
@@ -1322,7 +1391,7 @@ export const generarInformePDF = async ({
         body: correlacionesData,
         theme: 'grid',
         headStyles: { fillColor: COLORS.primary, fontSize: 10, fontStyle: 'bold' },
-        styles: { fontSize: 9, cellPadding: 3 },
+        styles: { fontSize: 8.5, cellPadding: 1.6 },
         columnStyles: anchosQueCaben({
           0: { cellWidth: 12, halign: 'center' },
           1: { cellWidth: 25, halign: 'center' },
@@ -1365,7 +1434,10 @@ export const generarInformePDF = async ({
     /* La vista «Estadísticas»: las filas que alguien eligió a mano. Es
        precisamente la que se arma para llevarla a una reunión, así que era la
        más rara de todas de no poder imprimir. */
-    if (configInforme.incluirSelecciones !== false && selecciones && selecciones.length) {
+    /* Salvo que nadie haya elegido nada: la fila de partida es el total del
+       centro, que ya está en el análisis global, y ocupaba una página. */
+    const soloLaDePartida = selecciones && selecciones.length === 1 && selecciones[0].nivel === 'GLOBAL' && normalizarNucleo(selecciones[0].asignatura) === 'total';
+    if (configInforme.incluirSelecciones !== false && selecciones && selecciones.length && !soloLaDePartida) {
       pintarSeccion({
         titulo: t('statistics') || 'Estadísticas',
         subtitulo: t('selComparacionDesc') || '',
@@ -1385,8 +1457,45 @@ export const generarInformePDF = async ({
       });
     }
 
+    // ========== CADA ASIGNATURA, CURSO A CURSO ==========
+    /* La tabla de la pestaña «De 1.º a 4.º». Sustituye a las gráficas de diez
+       líneas cruzadas, que se quedan como opción. */
+    if (configInforme.incluirTablaNiveles !== false) ficheros.forEach((fichero) => {
+      const datosTrim = datosCompletos[fichero];
+      const niveles = nivelesDe(datosTrim);
+      const nombres = Array.from(new Set(niveles.flatMap((n) => Object.keys(datosTrim[n]))))
+        .filter((a) => esAgregado(a) ? configInforme.filtroAgrupaciones == null : perteneceAGruposFiltrados(a))
+        .sort((a, b) => (esAgregado(a) !== esAgregado(b) ? (esAgregado(a) ? -1 : 1) : esAgregado(a) ? 0 : a.localeCompare(b, 'es')));
+      const filas = filasTransversales({ datosCompletos, trimestresDisponibles, trimestre: fichero,
+        modoEtapa: 'UNA', asignaturas: nombres, niveles });
+      const ancho = (contentWidth - 66) / Math.max(1, niveles.length);
+      const anchos = { 0: { cellWidth: 66, fontStyle: 'bold' } };
+      niveles.forEach((_, i) => { anchos[i + 1] = { cellWidth: ancho, halign: 'center' }; });
+      pintarSeccion({
+        titulo: (t('infTablaNiveles') || 'Cada asignatura, curso a curso') + (ficheros.length > 1 ? ` — ${parseTrimestre(fichero).etapa}` : ''),
+        subtitulo: (t('depAsignaturasDesc') || '').replace('{n}', 5).replace('{max}', 2),
+        tam: 7.5, relleno: 1.3, anchos,
+        contenido: {
+          vacio: !filas.length,
+          cabecera: [t('subject') || 'Asignatura', ...niveles],
+          filas: filas.map((f) => [f.asignatura, ...f.celdas.map((c) => (!c ? '' : esReservado(c)
+            ? `${c.registros} ${t(c.registros === 1 ? 'evoNota1' : 'evoNotas')}`
+            : `${nota(c.notaMedia)} · ${porcentaje(c.suspendidos)}\n${c.registros} ${t('evoNotas')}`))]),
+          avisos: []
+        },
+        alPintar: (d) => {
+          if (d.column.index === 0 || d.section !== 'body') return;
+          const c = filas[d.row.index]?.celdas[d.column.index - 1];
+          const susp = valoracionDeCelda(c, 'suspendidos', umbrales), media = valoracionDeCelda(c, 'notaMedia', umbrales);
+          if (susp === 'mal' || media === 'mal') d.cell.styles.fillColor = [254, 226, 226];
+          else if (susp === 'bien' && media === 'bien') d.cell.styles.fillColor = [220, 252, 231];
+          else if (c && c.pocos) d.cell.styles.textColor = COLORS.textLight;
+        }
+      });
+    });
+
     // ========== COMPARATIVA TRANSVERSAL (múltiples páginas) ==========
-    if (configInforme.incluirComparativaTransversal !== false && chartImages.transversalArray?.length > 0) {
+    if (configInforme.incluirComparativaTransversal && chartImages.transversalArray?.length > 0) {
       onProgress?.(t('pdfAddingCharts'));
 
       chartImages.transversalArray.forEach((imgData, idx) => {
@@ -1725,68 +1834,45 @@ export const generarInformePDF = async ({
           const facilesFiltradas = (analisisDificultad.faciles || [])
             .filter(asig => perteneceAGruposFiltrados(asig.asignatura) && filtrarPorEtapa(asig));
 
-          // Asignaturas Difíciles
+          /* Dos tablas. Eran dos listas con una frase por asignatura, la misma
+             frase sesenta y seis veces: cinco páginas en profesional. */
+          const saltar = { left: PAGE.margin, right: PAGE.margin, top: contentStartY, bottom: PAGE.footerHeight + 3 };
+          const alDibujar = (data) => {
+            if (data.pageNumber > 1 && !conPie.has(paginaActual())) addHeader();
+            addFooter();
+          };
+          const porNivel = (x, y) => (x.asignatura || '').localeCompare(y.asignatura || '', 'es') || getNivelOrder(x.nivel) - getNivelOrder(y.nivel);
+
           if (dificilesFiltradas.length > 0) {
             pdf.setFontSize(11);
             pdf.setTextColor(...COLORS.danger);
             pdf.text(`${t('difficultSubjects')} (${dificilesFiltradas.length})`, PAGE.margin, yPos);
             pdf.setTextColor(...COLORS.text);
-            yPos += 6;
-
-            dificilesFiltradas.forEach(asig => {
-              if (yPos > PAGE.height - 30) {
-                addNewPage();
-                yPos = contentStartY + 10;
-              }
-
-              pdf.setFontSize(9);
-              pdf.setFont(undefined, 'bold');
-              pdf.text(`${asig.nivel} - ${asig.asignatura}`, PAGE.margin + 3, yPos);
-              pdf.setFont(undefined, 'normal');
-              yPos += 4;
-
-              pdf.setFontSize(8);
-              pdf.setTextColor(...COLORS.textLight);
-              const razonLines = pdf.splitTextToSize(asig.razon || '', contentWidth - 6);
-              pdf.text(razonLines, PAGE.margin + 3, yPos);
-              yPos += razonLines.length * 3.5 + 3;
-              pdf.setTextColor(...COLORS.text);
+            autoTable(pdf, {
+              startY: yPos + 3, theme: 'striped', rowPageBreak: 'avoid', margin: saltar, didDrawPage: alDibujar,
+              head: [[t('subject'), t('level'), t('records'), t('average'), t('fam_colSuspensos')]],
+              body: dificilesFiltradas.slice().sort((x, y) => (y.suspendidos || 0) - (x.suspendidos || 0))
+                .map((x) => [x.asignatura, x.nivel, x.registros, nota(x.notaMedia), porcentaje(x.suspendidos)]),
+              headStyles: { fillColor: COLORS.danger, fontSize: 8, fontStyle: 'bold' }, styles: { fontSize: 8, cellPadding: 1.5 },
+              columnStyles: anchosQueCaben({ 0: { cellWidth: 95 }, 1: { cellWidth: 22 }, 2: { cellWidth: 24, halign: 'center' }, 3: { cellWidth: 28, halign: 'center' }, 4: { cellWidth: 32, halign: 'center' } }, contentWidth)
             });
-
-            yPos += 5;
+            yPos = pdf.lastAutoTable.finalY + 10;
           }
 
-          // Asignaturas Fáciles
           if (facilesFiltradas.length > 0) {
-            if (yPos > PAGE.height - 40) {
-              addNewPage();
-              yPos = contentStartY + 10;
-            }
-
+            if (yPos > PAGE.height - 45) { addNewPage(); yPos = contentStartY + 4; }
             pdf.setFontSize(11);
             pdf.setTextColor(...COLORS.success);
             pdf.text(`${t('easySubjects')} (${facilesFiltradas.length})`, PAGE.margin, yPos);
             pdf.setTextColor(...COLORS.text);
-            yPos += 6;
-
-            facilesFiltradas.forEach(asig => {
-              if (yPos > PAGE.height - 30) {
-                addNewPage();
-                yPos = contentStartY + 10;
-              }
-
-              pdf.setFontSize(9);
-              pdf.setFont(undefined, 'bold');
-              pdf.text(`${asig.nivel} - ${asig.asignatura}`, PAGE.margin + 3, yPos);
-              pdf.setFont(undefined, 'normal');
-              yPos += 4;
-
-              pdf.setFontSize(8);
-              pdf.setTextColor(...COLORS.textLight);
-              const razonLines = pdf.splitTextToSize(asig.razon || '', contentWidth - 6);
-              pdf.text(razonLines, PAGE.margin + 3, yPos);
-              yPos += razonLines.length * 3.5 + 3;
-              pdf.setTextColor(...COLORS.text);
+            const juntas = new Map();
+            facilesFiltradas.slice().sort(porNivel).forEach((x) => juntas.set(x.asignatura, [...(juntas.get(x.asignatura) || []), `${x.nivel} (${porcentaje(x.aprobados)})`]));
+            autoTable(pdf, {
+              startY: yPos + 3, theme: 'striped', rowPageBreak: 'avoid', margin: saltar, didDrawPage: alDibujar,
+              head: [[t('subject'), t('infFacilesDesc')]],
+              body: Array.from(juntas, ([x, l]) => [x, l.join(' · ')]),
+              headStyles: { fillColor: COLORS.success, fontSize: 8, fontStyle: 'bold' }, styles: { fontSize: 8, cellPadding: 1.5 },
+              columnStyles: anchosQueCaben({ 0: { cellWidth: 95 }, 1: { cellWidth: 172 } }, contentWidth)
             });
           }
 
