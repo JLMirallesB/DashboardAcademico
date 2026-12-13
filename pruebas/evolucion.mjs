@@ -13,7 +13,7 @@
  * dibujaba una bajada en medio.
  */
 import { serieEvolucionSelecciones, serieEvolucionNiveles, trimestreDe,
-         serieEntreCursos } from '../src/nucleo/evolucion.js';
+         serieEntreCursos, momentosEnFila } from '../src/nucleo/evolucion.js';
 import { momentosDe } from '../src/nucleo/texto.js';
 import { parseCSV } from '../src/nucleo/csv.js';
 import { procesarDatos } from '../src/nucleo/datos.js';
@@ -247,6 +247,42 @@ seccion('6. Curso contra curso: la pregunta del equipo directivo');
   comprobar('sin selecciones no hay nada que dibujar',
     serieEntreCursos({ trimestresDisponibles: lista, datosCompletos: dc,
                        selecciones: [], modoEtapa: 'EEM' }).hayDatos === false);
+}
+
+seccion('La extraordinaria no se pone en fila (13/12/2026)');
+{
+  /* Solo trae lo suspendido: con datos reales su media era 2,23 entre un 7,40
+     y un 7,42, y la línea de profesional se hundía. */
+  const dc = {}, lista = [];
+  [['1EV', 7], ['OR', 7.4], ['EX', 2.2], ['OR+EX', 7.5]].forEach(([ev, m]) => {
+    const p = procesarDatos(parseCSV(profesional(ev, m, '25/26')));
+    dc[p.trimestre] = p.datos; lista.push(p.trimestre);
+  });
+  const base = { trimestresDisponibles: lista, datosCompletos: dc, selecciones: [SEL_EPM], modoEtapa: 'EPM' };
+  const r = serieEvolucionSelecciones(base);
+  comprobar('CANDADO: en la línea del curso no está',
+    r.puntos.map((p) => p.momento.base).join() === '1EV,OR,OR+EX', r.puntos.map((p) => p.momento.base).join());
+  comprobar('CANDADO: ni en la de curso contra curso',
+    serieEntreCursos(base).evaluaciones.join() === '1EV,OR,OR+EX');
+  comprobar('ni en la del informe', serieEvolucionNiveles(base).datos.length === 3);
+  comprobar('y se sabe cuál falta, para poder decirlo',
+    momentosEnFila(lista, 'EPM').omitidos.map((m) => m.base).join() === 'EX');
+  const soloEx = lista.filter((x) => /^EX/.test(x));
+  comprobar('si es lo único cargado, se enseña',
+    momentosEnFila(soloEx, 'EPM').momentos.length === 1 && !momentosEnFila(soloEx, 'EPM').omitidos.length);
+  comprobar('CANDADO: los momentos se cuentan por etapa',
+    momentosEnFila(lista, 'EEM').momentos.length === 0);
+}
+
+seccion('También con el % de suspensos');
+{
+  const base = { trimestresDisponibles, datosCompletos, selecciones: [SEL_EEM], modoEtapa: 'EEM', medida: 'suspendidos' };
+  const r = serieEvolucionSelecciones(base);
+  comprobar('CANDADO: trae suspensos, no notas', r.puntos.every((p) => casi(p.suspendidos_0, 10)),
+    JSON.stringify(r.puntos));
+  comprobar('y de cuántas notas salen', r.puntos.every((p) => p.registros_0 === 25));
+  const e = serieEntreCursos(base);
+  comprobar('curso contra curso, igual', casi(e.puntos[0][e.series[0].clave], 10));
 }
 
 terminar('el eje del tiempo, con las dos etapas a la vez.');

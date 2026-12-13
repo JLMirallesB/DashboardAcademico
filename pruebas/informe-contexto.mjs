@@ -389,13 +389,15 @@ seccion('8. El contrato de salida, el mismo para todas las piezas');
      vuelta a la tabla, reordenar los cinco umbrales o repetir una fila salía
      en verde. Los umbrales van en el orden en que están declarados en
      `constants.js`, que es lo que dice el módulo de sí mismo. */
-  const ORDEN = ['fichaEvaluacion', 'fichaCursoAcademico', 'fichaEtapa', 'fichaModoEtapa',
+  /* Sin `fichaModoEtapa`: en las dos fichas coincide con la etapa del fichero
+     y repetirla parecía una errata. Que sale cuando NO coincide está arriba. */
+  const ORDEN = ['fichaEvaluacion', 'fichaCursoAcademico', 'fichaEtapa',
     'fichaFicherosCargados', 'fichaFicherosLista', 'fichaFiltroAgrupaciones',
     ...CLAVES_UMBRAL.map(claveDeUmbral), 'fichaGeneradoEn'];
-  comprobar('CANDADO: las trece filas, en su orden y sin repetirse',
+  comprobar('CANDADO: las doce filas, en su orden y sin repetirse',
     JSON.stringify(f.filas.map((x) => x[0])) === JSON.stringify(ORDEN),
     JSON.stringify(f.filas.map((x) => x[0])));
-  comprobar('y sin ningún parámetro salen esas mismas trece, en el mismo orden',
+  comprobar('y sin ningún parámetro salen esas mismas doce, en el mismo orden',
     JSON.stringify(nada.filas.map((x) => x[0])) === JSON.stringify(ORDEN),
     JSON.stringify(nada.filas.map((x) => x[0])));
 }

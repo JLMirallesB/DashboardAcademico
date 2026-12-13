@@ -36,8 +36,8 @@
  * como dato.
  */
 
-import { parseTrimestre, getTrimestreBase, momentosDe, esDelMomento,
-         compararTrimestres, ordenDeEvaluacion } from './texto.js';
+import { parseTrimestre, momentosDe, esDelMomento,
+         compararTrimestres, ordenDeEvaluacion, esSoloRecuperacion } from './texto.js';
 import { detectarEtapa } from './estadistica.js';
 
 /** El fichero cargado que corresponde a un MOMENTO —curso + evaluación— y una
@@ -71,9 +71,9 @@ const trimestreDeSerie = (trimestres, momento, etapa) => {
   return etapa && suya && suya !== etapa ? null : t;
 };
 
-/** Los momentos que hay que pintar, ya filtrados por el modo de etapa. */
-const ejeDe = (trimestresDisponibles, modoEtapa) => {
-  const relevantes = (trimestresDisponibles || []).filter((t) => {
+/** Los ficheros de la etapa que se mira. */
+const deLaEtapa = (trimestresDisponibles, modoEtapa) =>
+  (trimestresDisponibles || []).filter((t) => {
     if (modoEtapa === 'TODOS' || !modoEtapa) return true;
     const p = parseTrimestre(t);
     /* Ojo con la tolerancia: `!p` estaba aquí para los trimestres sin etapa
@@ -83,22 +83,48 @@ const ejeDe = (trimestresDisponibles, modoEtapa) => {
        verdad, en vez de dar por buena la ausencia de respuesta. */
     return !p ? false : (p.etapa === null || p.etapa === modoEtapa);
   });
-  return momentosDe(relevantes);
+
+/** Los momentos que se pueden poner en fila, y los que no.
+ *
+ *  La extraordinaria se aparta, con el mismo criterio que en las alertas: solo
+ *  trae lo suspendido, así que su media —2,23 con datos reales, entre un 7,40
+ *  y un 7,42— hundía la línea de profesional en un punto que no es del centro.
+ *  Si es lo único cargado se deja: ahí no se compara con nada.
+ *
+ *  @returns { momentos, omitidos } */
+export const momentosEnFila = (trimestresDisponibles, modoEtapa) => {
+  const todos = momentosDe(deLaEtapa(trimestresDisponibles, modoEtapa));
+  const enFila = todos.filter((m) => !esSoloRecuperacion(m.base));
+  return enFila.length
+    ? { momentos: enFila, omitidos: todos.filter((m) => esSoloRecuperacion(m.base)) }
+    : { momentos: todos, omitidos: [] };
 };
+
+const ejeDe = (trimestresDisponibles, modoEtapa) =>
+  momentosEnFila(trimestresDisponibles, modoEtapa).momentos;
+
+/* Lo que se puede poner en el eje vertical. La nota es lo de siempre; los
+   suspensos, desde el 13/12/2026. */
+const valorDe = (d, medida) =>
+  (d && d.stats && typeof d.stats[medida] === 'number' ? d.stats[medida] : null);
+const registrosDe = (d) => (d && d.stats && d.stats.registros) || 0;
 
 /** La evolución de las selecciones que el usuario ha ido añadiendo (cada una
  *  es un par nivel + asignatura).
  *
- * @param opciones { trimestresDisponibles, datosCompletos, selecciones, modoEtapa }
+ * @param opciones { trimestresDisponibles, datosCompletos, selecciones, modoEtapa,
+ *                   medida }  — 'notaMedia' (por defecto) o 'suspendidos'
  * @returns { puntos, hayDatos, huecos }
- *          · `puntos`  una entrada por EVALUACIÓN, con `notaMedia_<i>` por selección
+ *          · `puntos`  una entrada por EVALUACIÓN, con `<medida>_<i>` por
+ *            selección y `registros_<i>`, de cuántas notas sale
  *          · `huecos`  cuántas parejas (selección, evaluación) no tienen dato
  */
 export const serieEvolucionSelecciones = ({
   trimestresDisponibles = [],
   datosCompletos = {},
   selecciones = [],
-  modoEtapa
+  modoEtapa,
+  medida = 'notaMedia'
 }) => {
   const momentos = ejeDe(trimestresDisponibles, modoEtapa);
   let huecos = 0;
@@ -112,16 +138,17 @@ export const serieEvolucionSelecciones = ({
       const d = trim && datosCompletos[trim] &&
                 datosCompletos[trim][sel.nivel] &&
                 datosCompletos[trim][sel.nivel][sel.asignatura];
-      const v = (d && d.stats && typeof d.stats.notaMedia === 'number') ? d.stats.notaMedia : null;
+      const v = valorDe(d, medida);
       if (v === null) huecos++;
-      punto[`notaMedia_${idx}`] = v;
+      punto[`${medida}_${idx}`] = v;
+      punto[`registros_${idx}`] = registrosDe(d);
       punto[`label_${idx}`] = `${sel.nivel}-${sel.asignatura}`;
     });
     return punto;
   });
 
   const hayDatos = puntos.some((p) =>
-    selecciones.some((_, idx) => p[`notaMedia_${idx}`] !== null));
+    selecciones.some((_, idx) => p[`${medida}_${idx}`] !== null));
 
   return { puntos, hayDatos, huecos, momentos };
 };
@@ -202,7 +229,7 @@ export const serieEvolucionNiveles = ({
 
 /** Una línea por curso académico, con la evaluación en el eje.
  *
- * @param opciones { trimestresDisponibles, datosCompletos, selecciones, modoEtapa }
+ * @param opciones { trimestresDisponibles, datosCompletos, selecciones, modoEtapa, medida }
  * @returns { puntos, series, hayDatos }
  *          · `series` [{ clave, curso, seleccion, idx }] — una por pareja
  *            (selección, curso académico), que es lo que hay que pintar.
@@ -211,15 +238,11 @@ export const serieEntreCursos = ({
   trimestresDisponibles = [],
   datosCompletos = {},
   selecciones = [],
-  modoEtapa
+  modoEtapa,
+  medida = 'notaMedia'
 }) => {
-  const relevantes = (trimestresDisponibles || []).filter((t) => {
-    if (modoEtapa === 'TODOS' || !modoEtapa) return true;
-    const p = parseTrimestre(t);
-    return !p ? false : (p.etapa === null || p.etapa === modoEtapa);
-  });
-
-  const momentos = momentosDe(relevantes);
+  const relevantes = deLaEtapa(trimestresDisponibles, modoEtapa);
+  const momentos = ejeDe(trimestresDisponibles, modoEtapa);
   /* Los cursos, en orden, y las evaluaciones distintas: el eje. */
   const cursos = [];
   momentos.forEach((m) => { if (cursos.indexOf(m.curso) < 0) cursos.push(m.curso); });
@@ -242,8 +265,8 @@ export const serieEntreCursos = ({
       const d = trim && datosCompletos[trim] &&
                 datosCompletos[trim][s.seleccion.nivel] &&
                 datosCompletos[trim][s.seleccion.nivel][s.seleccion.asignatura];
-      punto[s.clave] = (d && d.stats && typeof d.stats.notaMedia === 'number')
-        ? d.stats.notaMedia : null;
+      punto[s.clave] = valorDe(d, medida);
+      punto[`registros_${s.clave}`] = registrosDe(d);
     });
     return punto;
   });

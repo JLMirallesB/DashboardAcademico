@@ -12,6 +12,7 @@ import {
   calcularTendencia as calcularTendenciaNucleo,
   detectarEtapa as detectarEtapaNucleo,
   TENDENCIAS,
+  aparienciaDeTendencia,
   claveDeTendencia
 } from '../nucleo/estadistica.js';
 
@@ -25,13 +26,14 @@ export const useStatisticalCalculations = (umbrales, t) => {
 
   /* Lo único que añade la capa de pantalla: el rótulo traducido y el color.
      El patrón —y su prioridad de orden— lo decide el núcleo. */
-  const getTrendInfo = useCallback((tipo) => {
+  const getTrendInfo = useCallback((tipo, masEsPeor = false) => {
     const conocido = TENDENCIAS[tipo] ? tipo : 'insuficiente';
-    const info = TENDENCIAS[conocido];
+    const info = aparienciaDeTendencia(conocido, masEsPeor);
     const clave = claveDeTendencia(conocido);
     return {
       label: t(clave),
       desc: t(clave.replace('trend', 'trendDesc')),
+      icono: info.icono,
       color: info.color,
       sortPriority: info.prioridad
     };

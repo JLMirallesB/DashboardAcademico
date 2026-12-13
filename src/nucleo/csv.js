@@ -5,7 +5,7 @@
  * sitio y con sus rarezas explicadas.
  *
  * El fichero va por secciones marcadas con almohadilla —#METADATA,
- * #ESTADISTICAS, #CORRELACIONES, #AGRUPACIONES— y el separador (`;` o `,`) se
+ * #ESTADISTICAS, #CORRELACIONES, #AGRUPACIONES, #COHORTE— y el separador (`;` o `,`) se
  * adivina contando cuál abunda en las diez primeras líneas. #UMBRALES se
  * reconoce y se DESCARTA a propósito: los umbrales son del que mira, no del
  * fichero, y venían pisando los que el usuario acababa de ajustar.
@@ -124,12 +124,14 @@ export const parseCSV = (csvText) => {
     metadata: {},
     estadisticas: [],
     correlaciones: [],
-    agrupaciones: []
+    agrupaciones: [],
+    cohorte: []
   };
 
   let encabezadosStats = [];
   let encabezadosCorr = [];
   let encabezadosAgrup = [];
+  let encabezadosCohorte = [];
 
   for (let i = 0; i < lineas.length; i++) {
     const linea = lineas[i];
@@ -146,6 +148,9 @@ export const parseCSV = (csvText) => {
       continue;
     } else if (linea.startsWith('#AGRUPACIONES')) {
       seccionActual = 'agrupaciones';
+      continue;
+    } else if (linea.startsWith('#COHORTE')) {
+      seccionActual = 'cohorte';
       continue;
     } else if (linea.startsWith('#UMBRALES')) {
       seccionActual = 'umbrales'; // Ignoramos umbrales del CSV
@@ -247,6 +252,19 @@ export const parseCSV = (csvText) => {
         if (fila.Asignatura) {
           resultado.agrupaciones.push(fila);
         }
+      }
+    } else if (seccionActual === 'cohorte') {
+      /* Los mismos alumnos, un año después. La escribe el jardín, que es quien
+         tiene con qué seguir a cada uno; aquí llegan recuentos. */
+      if (campos[0] === 'Tipo') { encabezadosCohorte = campos; continue; }
+      if (campos[0] && encabezadosCohorte.length > 0) {
+        const fila = {};
+        encabezadosCohorte.forEach((h, idx) => {
+          const v = campos[idx] || '';
+          fila[h] = ['Tipo', 'Nivel', 'Asignatura', 'CursoAnterior'].includes(h) ? v
+            : (v === '—' ? null : parseNumero(v, { entero: !/^Media/.test(h) }));
+        });
+        resultado.cohorte.push(fila);
       }
     }
   }

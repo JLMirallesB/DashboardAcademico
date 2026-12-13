@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { calcularTendencia, detectarEtapa } from '../../nucleo/estadistica.js';
+import { calcularTendencia, calcularTendenciaSuspensos, detectarEtapa } from '../../nucleo/estadistica.js';
 import { compararTrimestres, esAgregado, mismoMomento, cursosDe,
          momentosDe, esDelMomento, parseTrimestre as parseClave } from '../../nucleo/texto.js';
 import { diferencia, decimalesDe } from '../../nucleo/comparacion.js';
@@ -378,7 +378,7 @@ export const VistaEstadisticas = ({ activarCompararNiveles, actualizarSeleccion,
                 <div className="mb-4 flex items-center gap-2">
                   <span className="text-sm text-gray-600">{t('trend')}:</span>
                   <span className={`text-xs font-semibold px-2 py-1 rounded ${infoTendencia.color} flex items-center gap-1`} title={infoTendencia.desc}>
-                    <span>{tendencia.icono}</span>
+                    <span>{infoTendencia.icono}</span>
                     <span>{infoTendencia.label}</span>
                   </span>
                 </div>
@@ -434,15 +434,15 @@ export const VistaEstadisticas = ({ activarCompararNiveles, actualizarSeleccion,
               };
             }).filter(d => d.suspendidos !== null);
 
-            const tendencia = calcularTendencia(datosEvolucion.map(d => d.suspendidos));
-            const infoTendencia = getTrendInfo(tendencia.tipo);
+            const tendencia = calcularTendenciaSuspensos(datosEvolucion.map(d => d.suspendidos));
+            const infoTendencia = getTrendInfo(tendencia.tipo, true);
 
             return (
               <>
                 <div className="mb-4 flex items-center gap-2">
                   <span className="text-sm text-gray-600">{t('trend')}:</span>
                   <span className={`text-xs font-semibold px-2 py-1 rounded ${infoTendencia.color} flex items-center gap-1`} title={infoTendencia.desc}>
-                    <span>{tendencia.icono}</span>
+                    <span>{infoTendencia.icono}</span>
                     <span>{infoTendencia.label}</span>
                   </span>
                 </div>

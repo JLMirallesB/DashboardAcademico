@@ -225,7 +225,7 @@ export const tablaCambios = (serie, rotulos = {}) => {
     const neto = entran.length - salen.length;
 
     return [
-      `${rotularMomento(rotulos, c.deMomento, c.de)} → ${rotularMomento(rotulos, c.aMomento, c.a)}`,
+      `${rotularMomento(rotulos, c.deMomento, c.de)} a ${rotularMomento(rotulos, c.aMomento, c.a)}`,
       /* Sin cambio se escribe «0» y no «+0»: un aumento de cero es una frase
          que no dice nadie, y el signo invita a leerlo como movimiento. */
       neto === 0 ? entero(0) : conSigno(neto, (n) => n.toFixed(0)),
