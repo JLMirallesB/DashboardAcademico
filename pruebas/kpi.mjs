@@ -63,6 +63,16 @@ seccion('2. Las filas de total no son asignaturas');
     casi(k.aprobadosNoEspecialidades, 99), String(k.aprobadosNoEspecialidades));
 }
 
+seccion('2 bis. Sin la fila de teórica troncal no hay cifra, y no es un cero');
+{
+  /* El fichero de profesional de mentira no trae esa fila. */
+  const k = calcularKPIs(cargar(profesional('1EV', 6.9)).datos, { umbrales: UMBRALES, modoEtapa: 'EPM' });
+  comprobar('el bloque va a null', k.notaMediaTeoricaTroncal === null);
+  comprobar('CANDADO: y la media de referencia también, que es la que sale en el informe',
+    k.notasMediasRef.length === 1 && k.notasMediasRef[0].notaMedia === null
+      && k.notasMediasRef[0].suspendidos === null, JSON.stringify(k.notasMediasRef));
+}
+
 seccion('3. Cuánta gente hay en cada curso');
 {
   const d = cargar(elemental('1EV', 7.25)).datos;

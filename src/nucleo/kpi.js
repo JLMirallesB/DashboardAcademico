@@ -107,9 +107,10 @@ export const calcularKPIs = (datos, opciones) => {
     const s = statsDe(global, asig);
     return {
       asignatura: asig,
-      notaMedia: s ? (s.notaMedia || 0) : 0,
-      aprobados: s ? (s.aprobados || 0) : 0,
-      suspendidos: s ? (s.suspendidos || 0) : 0
+      /* Sin la fila, `null`: un cero se lee como «todos tienen un cero». */
+      notaMedia: s ? (s.notaMedia || 0) : null,
+      aprobados: s ? (s.aprobados || 0) : null,
+      suspendidos: s ? (s.suspendidos || 0) : null
     };
   });
 

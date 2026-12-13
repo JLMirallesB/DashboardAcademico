@@ -232,6 +232,27 @@ console.log('\n2. La vista de familias');
     vacio.length >= 0 && !vacio.includes('undefined'), vacio.slice(0, 120));
 }
 
+console.log('\nLa vista detallada de los KPIs');
+{
+  /* 13/12/2026: con la fila de teórica troncal ausente, sus cinco tarjetas
+     decían «0.00» y «0.0%», que se lee como «todo el mundo tiene un cero». */
+  const mod = await compilar('src/components/kpi/KPIDetalle.jsx', 'kpidetalle');
+  const pintar = (kpis, modoEtapa) =>
+    renderToStaticMarkup(React.createElement(mod.default, { kpis, t, modoEtapa }));
+  const grupo = (s, v) => ({ ['notaMedia' + s]: v, ['desviacion' + s]: v, ['moda' + s]: v,
+                             ['aprobados' + s]: v, ['suspendidos' + s]: v });
+  const kpis = { ...grupo('TeoricaTroncal', null), ...grupo('Especialidades', 7), ...grupo('NoEspecialidades', 8) };
+  const html = pintar(kpis, 'EPM');
+  comprobar('CANDADO: lo que no hay se pinta como «—», las cinco cifras',
+    (html.match(/>—</g) || []).length === 5 && !/>0(\.0+)?%?</.test(html),
+    String((html.match(/>—</g) || []).length));
+  comprobar('y un cero de verdad sigue siendo un cero',
+    />0\.0%</.test(pintar({ ...kpis, suspendidosEspecialidades: 0 }, 'EPM')));
+  const dos = pintar({ modoComparativo: true, kpisEEM: kpis,
+    kpisEPM: { ...kpis, desviacionEspecialidades: null } }, 'TODOS');
+  comprobar('en «TODOS», igual', (dos.match(/>—</g) || []).length === 1 && !/>0\.00</.test(dos));
+}
+
 rmSync(salida, { recursive: true, force: true });
 
 console.log('');
