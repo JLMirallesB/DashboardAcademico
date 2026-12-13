@@ -7,7 +7,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { esAgregado, normalizar as normalizarNucleo, parseTrimestre } from '../nucleo/texto.js';
-import { detectarEtapa } from '../nucleo/estadistica.js';
+import { detectarEtapa, sentidoDeTendencia } from '../nucleo/estadistica.js';
 import { tablaRecuento, tablaCambios } from '../nucleo/informe-alertas.js';
 import { tablaFamilias } from '../nucleo/informe-familias.js';
 import { tablaSelecciones } from '../nucleo/informe-selecciones.js';
@@ -1453,13 +1453,9 @@ export const generarInformePDF = async ({
       pdf.setTextColor(...COLORS.text);
 
       // Colores para tipos de tendencia
-      const getTrendColor = (tipo) => {
-        if (tipo.includes('creciente')) return COLORS.success;
-        if (tipo.includes('decreciente') || tipo === 'pico') return COLORS.danger;
-        if (tipo === 'estable') return COLORS.info;
-        if (tipo === 'valle') return COLORS.warning;
-        return COLORS.textLight;
-      };
+      const COLOR_DE_SENTIDO = { bien: COLORS.success, mal: COLORS.danger, igual: COLORS.info, ojo: COLORS.warning };
+      const getTrendColor = (tipo, masEsPeor = false) =>
+        COLOR_DE_SENTIDO[sentidoDeTendencia(tipo, masEsPeor)] || COLORS.textLight;
 
       // Helper para formatear nombre de tendencia (sin iconos, solo texto)
       const formatTrendLabel = (tipo) => {
@@ -1480,20 +1476,6 @@ export const generarInformePDF = async ({
         return labels[tipo] || tipo;
       };
 
-      // Preparar datos de la tabla (solo texto, sin iconos Unicode problemáticos)
-      const tendenciasData = tendenciasParaPDF.map(item => {
-        const labelMedia = formatTrendLabel(item.tendenciaMedia.tipo);
-        const labelSusp = formatTrendLabel(item.tendenciaSuspensos.tipo);
-
-        return [
-          item.asignatura,
-          labelMedia,
-          labelSusp,
-          item.tendenciaMedia.confianza === 'alta' ? (t('confidenceHigh') || 'Alta') : (t('confidenceLow') || 'Baja'),
-          item.numNiveles
-        ];
-      });
-
       // Ordenar por tipo de tendencia (primero las problemáticas)
       const prioridadTendencia = {
         'decreciente_acelerado': 1,
@@ -1509,11 +1491,26 @@ export const generarInformePDF = async ({
         'creciente_acelerado': 11,
         'insuficiente': 12
       };
-      tendenciasData.sort((a, b) => {
-        const tipoA = tendenciasParaPDF.find(t => t.asignatura === a[0])?.tendenciaMedia.tipo || 'insuficiente';
-        const tipoB = tendenciasParaPDF.find(t => t.asignatura === b[0])?.tendenciaMedia.tipo || 'insuficiente';
-        return (prioridadTendencia[tipoA] || 99) - (prioridadTendencia[tipoB] || 99);
+      /* Se ordenan las filas ANTES de escribirlas: el color de cada celda se
+         busca por su posición, y ordenando solo los textos le tocaba el color
+         de otra asignatura. */
+      const tendenciasOrdenadas = tendenciasParaPDF.slice().sort((a, b) =>
+        (prioridadTendencia[a.tendenciaMedia.tipo] || 99) - (prioridadTendencia[b.tendenciaMedia.tipo] || 99));
+
+      // Preparar datos de la tabla (solo texto, sin iconos Unicode problemáticos)
+      const tendenciasData = tendenciasOrdenadas.map(item => {
+        const labelMedia = formatTrendLabel(item.tendenciaMedia.tipo);
+        const labelSusp = formatTrendLabel(item.tendenciaSuspensos.tipo);
+
+        return [
+          item.asignatura,
+          labelMedia,
+          labelSusp,
+          item.tendenciaMedia.confianza === 'alta' ? (t('confidenceHigh') || 'Alta') : (t('confidenceLow') || 'Baja'),
+          item.numNiveles
+        ];
       });
+
 
       autoTable(pdf, {
         startY: contentStartY + 10,
@@ -1546,21 +1543,15 @@ export const generarInformePDF = async ({
         }, contentWidth),
         didParseCell: function(data) {
           if (data.section === 'body' && data.column.index === 1) {
-            const tipoMedia = tendenciasParaPDF[data.row.index]?.tendenciaMedia.tipo;
+            const tipoMedia = tendenciasOrdenadas[data.row.index]?.tendenciaMedia.tipo;
             if (tipoMedia) {
               const color = getTrendColor(tipoMedia);
               data.cell.styles.textColor = color;
             }
           }
           if (data.section === 'body' && data.column.index === 2) {
-            const tipoSusp = tendenciasParaPDF[data.row.index]?.tendenciaSuspensos.tipo;
-            if (tipoSusp) {
-              // Para suspensos, invertir la lógica de colores
-              let color = COLORS.textLight;
-              if (tipoSusp.includes('creciente')) color = COLORS.danger; // Más suspensos = malo
-              else if (tipoSusp.includes('decreciente')) color = COLORS.success; // Menos suspensos = bueno
-              data.cell.styles.textColor = color;
-            }
+            const tipoSusp = tendenciasOrdenadas[data.row.index]?.tendenciaSuspensos.tipo;
+            if (tipoSusp) data.cell.styles.textColor = getTrendColor(tipoSusp, true);
           }
         },
         margin: { left: PAGE.margin, right: PAGE.margin }

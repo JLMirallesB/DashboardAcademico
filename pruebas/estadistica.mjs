@@ -8,7 +8,8 @@
  * dando lo mismo.
  */
 import { calcularResultado, calcularTendencia, detectarEtapa,
-         TENDENCIAS, claveDeTendencia } from '../src/nucleo/estadistica.js';
+         TENDENCIAS, claveDeTendencia, aparienciaDeTendencia,
+         calcularTendenciaSuspensos, lecturaDeTendencia, sentidoDeTendencia } from '../src/nucleo/estadistica.js';
 import { comprobar, seccion, terminar, UMBRALES } from './ayuda.mjs';
 
 const st = (o) => Object.assign({ notaMedia: 7, aprobados: 80, suspendidos: 20 }, o);
@@ -91,6 +92,30 @@ seccion('4. La etapa de un nivel');
   comprobar('se lee del nombre', detectarEtapa('3EPM') === 'EPM' && detectarEtapa('1EEM') === 'EEM');
   comprobar('GLOBAL no es de ninguna etapa', detectarEtapa('GLOBAL') === null);
   comprobar('y lo que no se reconoce tampoco', detectarEtapa('OTRO') === null);
+}
+
+seccion('Las tendencias de los suspensos, donde más es peor (13/12/2026)');
+{
+  const color = (tipo, peor) => aparienciaDeTendencia(tipo, peor).color;
+  comprobar('CANDADO: que suban los suspensos NO es verde',
+    /red/.test(color('creciente_sostenido', true)) && /green/.test(color('decreciente_sostenido', true)));
+  comprobar('y en la nota sigue siendo al revés',
+    /green/.test(color('creciente_sostenido')) && /red/.test(color('decreciente_sostenido')));
+  /* 22, 8, 21 y 37 %: Lenguaje Musical de elemental, con datos reales. */
+  const lm = calcularTendenciaSuspensos([22.09, 8.24, 20.55, 36.84]);
+  comprobar('CANDADO: bajar y acabar peor que se empezó sale como aviso, no como recuperación',
+    lm.tipo === 'valle' && /amber/.test(color('valle', true)) && aparienciaDeTendencia('valle', true).icono === '⚠️',
+    lm.tipo + ' ' + color(lm.tipo, true));
+  comprobar('CANDADO: medio punto porcentual no es una tendencia',
+    calcularTendenciaSuspensos([5, 5.5, 6, 6.5]).tipo === 'estable',
+    calcularTendenciaSuspensos([5, 5.5, 6, 6.5]).tipo);
+  comprobar('y quince por curso, sí',
+    lecturaDeTendencia(calcularTendenciaSuspensos([5, 20, 35, 50]).tipo) === 'sube');
+  comprobar('CANDADO: en el informe, una nota que baja no es buena noticia',
+    ['decreciente_sostenido', 'decreciente_acelerado', 'decreciente_desacelerado'].every((x) =>
+      sentidoDeTendencia(x) === 'mal' && sentidoDeTendencia(x, true) === 'bien'));
+  comprobar('CANDADO: todo patrón tiene su lectura en llano',
+    Object.keys(TENDENCIAS).every((x) => x === 'insuficiente' || lecturaDeTendencia(x) !== 'insuficiente'));
 }
 
 terminar('umbrales, tendencias y etapas.');

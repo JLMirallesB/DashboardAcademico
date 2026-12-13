@@ -287,3 +287,64 @@ export const TENDENCIAS = {
 export const claveDeTendencia = (tipo) =>
   'trend' + String(tipo || 'insuficiente').split('_')
     .map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('');
+
+/* ------------------------------------------------------------------ */
+/* Las tendencias, cuando más es peor                                   */
+
+/* El mapa de arriba se pensó para la NOTA, donde subir es bueno. El % de
+   suspensos usaba los mismos colores y la misma escala, y salían dos errores
+   (13/12/2026): que los suspensos crecieran se pintaba en VERDE, y un cambio
+   de un punto porcentual contaba como un punto entero de nota. Lenguaje
+   Musical con 22, 8, 21 y 37 % de suspensos salía como «valle», en tono de
+   recuperación, cuando el último curso era el peor. */
+const ESPEJO = {
+  creciente_sostenido: 'decreciente_sostenido', decreciente_sostenido: 'creciente_sostenido',
+  creciente_acelerado: 'decreciente_acelerado', decreciente_acelerado: 'creciente_acelerado',
+  creciente_desacelerado: 'decreciente_desacelerado', decreciente_desacelerado: 'creciente_desacelerado',
+  valle: 'pico', pico: 'valle'
+};
+/* El icono dice la dirección y no se refleja, salvo los tres que además
+   opinan: el cohete y el aviso no pueden decir lo contrario que el color. */
+const ICONO_SI_MAS_ES_PEOR = { valle: '⚠️', pico: '↘️', creciente_acelerado: '⬆️' };
+
+/** Icono, color y prioridad de un patrón.
+ *  @param masEsPeor  true para los suspensos */
+export const aparienciaDeTendencia = (tipo, masEsPeor = false) => {
+  const t = TENDENCIAS[tipo] ? tipo : 'insuficiente';
+  if (!masEsPeor) return TENDENCIAS[t];
+  const reflejo = TENDENCIAS[ESPEJO[t] || t];
+  return { icono: ICONO_SI_MAS_ES_PEOR[t] || TENDENCIAS[t].icono, color: reflejo.color, prioridad: reflejo.prioridad };
+};
+
+/** La tendencia de una serie de porcentajes de suspensos. Los umbrales de
+ *  `calcularTendencia` están en puntos de nota (0-10): se pasa a esa escala en
+ *  vez de tener dos juegos de umbrales. */
+export const calcularTendenciaSuspensos = (porcentajes) =>
+  calcularTendencia((porcentajes || []).map((v) => (typeof v === 'number' ? v / 10 : v)));
+
+/** Con menos notas que estas en un curso, su media no entra en la tendencia:
+ *  con uno o dos alumnos, la «tendencia» es quién se matriculó ese año. */
+export const MINIMO_TENDENCIA = 5;
+
+/** Los doce patrones, en las cuatro respuestas que se buscan de verdad. */
+const LECTURAS = {
+  sube: ['creciente_sostenido', 'creciente_acelerado', 'creciente_desacelerado'],
+  baja: ['decreciente_sostenido', 'decreciente_acelerado', 'decreciente_desacelerado'],
+  estable: ['estable'],
+  cambia: ['valle', 'pico', 'oscilante', 'irregular']
+};
+export const LECTURAS_DE_TENDENCIA = Object.keys(LECTURAS);
+export const lecturaDeTendencia = (tipo) =>
+  LECTURAS_DE_TENDENCIA.find((l) => LECTURAS[l].includes(tipo)) || 'insuficiente';
+
+/** Si un patrón es buena o mala noticia: 'bien', 'mal', 'igual', 'ojo' o
+ *  `null`. Es lo que colorea el informe, que lo decidía buscando «creciente»
+ *  dentro del nombre: «de-creciente» también lo contiene, y las notas que
+ *  bajaban salían en verde. */
+export const sentidoDeTendencia = (tipo, masEsPeor = false) => {
+  const lectura = lecturaDeTendencia(tipo);
+  if (lectura === 'sube') return masEsPeor ? 'mal' : 'bien';
+  if (lectura === 'baja') return masEsPeor ? 'bien' : 'mal';
+  if (lectura === 'estable') return 'igual';
+  return tipo === 'valle' || tipo === 'pico' ? 'ojo' : null;
+};
