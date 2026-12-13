@@ -660,10 +660,20 @@ seccion('Ningún nombre interno en el papel (13/12/2026)');
     }
     const c = { datosCompletos: M3.datosCompletos, trimestresDisponibles: M3.trimestresDisponibles, nombreCentro: 'X', t: tr,
       trimestresDelMomento: trimestresDelMomento(M3.trimestresDisponibles, '1EV-2627-EEM') };
+    /* Con los mismos alumnos: una asignatura con cifras y otra reservada. */
+    const fc = (Tipo, Nivel, Asignatura, Mismos, n) => ({ Tipo, Nivel, Asignatura, Mismos, CursoAnterior: '2025-2026', Repiten: 1, SinPareja: 2,
+      ...(n ? { MediaAntes: 7, MediaAhora: 6.1, SuspensosAntes: 1, SuspensosAhora: n, Dejan: n, Recuperan: 1 }
+        : { MediaAntes: null, MediaAhora: null, SuspensosAntes: null, SuspensosAhora: null, Dejan: null, Recuperan: null }) });
+    c.metadata = { '1EV-2627-EEM': { cohorte: [fc('ALUMNOS', '2EEM', '', 20), fc('TOTAL', '2EEM', 'Total', 60, 9), fc('ASIG', '2EEM', 'Lenguaje Musical', 20, 8), fc('ASIG', '2EEM', 'Coro', 2)] } };
     const cla = informeClaustro({ ...c, agrupacionesCompletas: {}, correlacionesCompletas: {} });
     const dep = informeDepartamentoPDF({ ...c, clave: 'voz', umbrales: UMBRALES });
     [['claustro', cla], ['departamento', dep]].forEach(([n, r]) => comprobar(`CANDADO ${idioma}: el de ${n}, limpio`,
       !sospechosas(textoDelPDF(r.pdf)).length, sospechosas(textoDelPDF(r.pdf)).join(' · ')));
+    const td = textoDelPDF(dep.pdf), tc = textoDelPDF(cla.pdf);
+    comprobar(`CANDADO ${idioma}: los mismos alumnos salen en los dos, con su 40 %`,
+      [td, tc].every((x) => x.includes(tr('cohTitulo'))) && td.includes('40.0%') && tc.includes('15.0%'), '');
+    comprobar(`CANDADO ${idioma}: lo reservado se cuenta, y en el claustro no hay asignaturas`,
+      td.includes(tr('cohReservadas').replace('{n}', 1)) && !/Lenguaje Musical(?!,)/.test(tc.replace(tr('claNotaTroncal'), '')), '');
     comprobar(`${idioma}: y el del departamento es solo suyo`, !/Viol[ií]n/.test(textoDelPDF(dep.pdf)) && /Lenguaje Musical/.test(textoDelPDF(dep.pdf)));
   }
 }

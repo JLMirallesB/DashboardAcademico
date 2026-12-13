@@ -94,7 +94,7 @@ Código fuente: [github.com/JLMirallesB/DashboardAcademico](https://github.com/J
 
 2. **Correlaciones**: Matriz de correlaciones entre asignaturas con ordenación descendente, filtros por nivel, indicadores de fuerza (muy fuerte/fuerte/moderada/débil/muy débil)
 
-3. **Evolución**, en dos pestañas. *A lo largo del curso*: la nota media o el % de suspensos de evaluación en evaluación, y un curso académico contra otro. *De 1.º a 4.º (o a 6.º)*: una tabla con todas las asignaturas en cada curso, con buscador, familias y tendencia; al pulsar una asignatura se abren sus gráficas. Los cursos con menos de 5 notas se enseñan, pero no cuentan para la tendencia
+3. **Evolución**, en tres pestañas. *A lo largo del curso*: la nota media o el % de suspensos de evaluación en evaluación, y un curso académico contra otro. *De 1.º a 4.º (o a 6.º)*: una tabla con todas las asignaturas en cada curso, con buscador, familias y tendencia; al pulsar una asignatura se abren sus gráficas. Los cursos con menos de 5 notas se enseñan, pero no cuentan para la tendencia. *Los mismos alumnos*: cada uno comparado consigo mismo un año antes, si el fichero trae la sección `#COHORTE`
 
 4. **Dificultad**: Análisis de asignaturas problemáticas según umbrales configurables, clasificación en difícil/neutral/fácil, razones detalladas
 
@@ -583,7 +583,7 @@ Codi font: [github.com/JLMirallesB/DashboardAcademico](https://github.com/JLMira
 
 2. **Correlacions**: Matriu de correlacions entre assignatures amb ordenació descendent, filtres per nivell, indicadors de força (molt forta/forta/moderada/dèbil/molt dèbil)
 
-3. **Evolució**, en dos pestanyes. *Al llarg del curs*: la nota mitjana o el % de suspesos d'avaluació en avaluació, i un curs acadèmic contra un altre. *De 1r a 4t (o a 6é)*: una taula amb totes les assignatures en cada curs, amb buscador, famílies i tendència; en prémer una assignatura s'obrin les seues gràfiques. Els cursos amb menys de 5 notes es mostren, però no compten per a la tendència
+3. **Evolució**, en tres pestanyes. *Al llarg del curs*: la nota mitjana o el % de suspesos d'avaluació en avaluació, i un curs acadèmic contra un altre. *De 1r a 4t (o a 6é)*: una taula amb totes les assignatures en cada curs, amb buscador, famílies i tendència; en prémer una assignatura s'obrin les seues gràfiques. Els cursos amb menys de 5 notes es mostren, però no compten per a la tendència. *Els mateixos alumnes*: cadascun comparat amb ell mateix un any abans, si el fitxer porta la secció `#COHORTE`
 
 4. **Dificultat**: Anàlisi d'assignatures problemàtiques segons llindars configurables, classificació en difícil/neutral/fàcil, raons detallades
 

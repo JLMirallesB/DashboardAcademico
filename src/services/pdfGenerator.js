@@ -6,7 +6,7 @@
 
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { esAgregado, normalizar as normalizarNucleo, parseTrimestre } from '../nucleo/texto.js';
+import { esAgregado, normalizar as normalizarNucleo, parseTrimestre, normalizarCurso } from '../nucleo/texto.js';
 import { detectarEtapa, sentidoDeTendencia } from '../nucleo/estadistica.js';
 import { tablaRecuento, tablaCambios } from '../nucleo/informe-alertas.js';
 import { tablaFamilias } from '../nucleo/informe-familias.js';
@@ -18,6 +18,7 @@ import { nota, porcentaje, entero, texto, diferencia, conSigno, anchosQueCaben,
          porAsignaturaAgregada, filasComparativaKPI } from '../nucleo/informe.js';
 import { filasTransversales, valoracionDeCelda } from '../nucleo/transversal.js';
 import { cambiosEntreCursos, trimestreAnterior, nivelesDe, esReservado } from '../nucleo/resumen-informe.js';
+import { cohorteDe, nivelAnterior } from '../nucleo/cohorte.js';
 import { cambio, cursoConBarra, imprimible } from './informes/lienzo.js';
 import { formatearNombreTrimestre, rotularMomento } from '../utils/formatters.js';
 
@@ -65,6 +66,8 @@ export const generarInformePDF = async ({
      y la pantalla no dijeran lo mismo. */
   umbrales,
   metadata = {},
+  /* El mapa de todos los ficheros: de ahí salen «los mismos alumnos». */
+  metadataPorTrimestre = {},
   serieAlertasPDF = null,
   /* Las señales que la pantalla enseña. Vienen calculadas de fuera: si el
      informe las recalculara, un día diría cosas distintas del mismo día. */
@@ -492,6 +495,7 @@ export const generarInformePDF = async ({
       addFooter();
     };
 
+    const filtroVacio = configInforme.filtroAgrupaciones == null;
     // Función para verificar si una asignatura pertenece a las agrupaciones filtradas
     const perteneceAGruposFiltrados = (asignatura) => {
       const filtroAgrupaciones = configInforme.filtroAgrupaciones;
@@ -1072,6 +1076,36 @@ export const generarInformePDF = async ({
             if (color) { d.cell.styles.textColor = color; d.cell.styles.fontStyle = 'bold'; }
           }
         });
+      });
+    }
+
+    // ========== LOS MISMOS ALUMNOS ==========
+    /* Lo de arriba compara cursos, que son gente distinta. Esto sigue a cada
+       uno, si el fichero trae la cuenta hecha. */
+    const cohorte = configInforme.incluirCohorte !== false
+      ? cohorteDe({ metadata: metadataPorTrimestre, trimestres: ficheros, incluye: perteneceAGruposFiltrados }) : null;
+    if (cohorte && cohorte.asignaturas.length) {
+      const curso = cursoConBarra(normalizarCurso(cohorte.cursoAnterior));
+      const filas = [...(filtroVacio ? cohorte.totales.filter((f) => f.mediaAntes !== null).map((f) => ({ ...f, asignatura: t('cohTotal') })) : []), ...cohorte.asignaturas];
+      pintarSeccion({
+        titulo: t('cohTitulo'), subtitulo: t('cohDesc').replace('{curso}', curso), color: [15, 118, 110], tam: 8, relleno: 1.6,
+        contenido: {
+          vacio: false,
+          cabecera: [t('subject'), t('cohPaso'), t('cohMismos'), `${t('average')} ${t('cohAntes').toLowerCase()}`, t('cohAhora'),
+            `${t('fam_colSuspensos')} ${t('cohAntes').toLowerCase()}`, t('cohAhora'), t('cohDejan'), t('cohRecuperan')],
+          filas: filas.map((f) => [f.asignatura, `${nivelAnterior(f.nivel)} a ${f.nivel}`, f.mismos, nota(f.mediaAntes), nota(f.mediaAhora),
+            porcentaje(f.pctAntes), porcentaje(f.pctAhora), f.dejan, f.recuperan]),
+          avisos: [cohorte.reservadas ? t('cohReservadas').replace('{n}', cohorte.reservadas) : '', t('cohNota'), filtroVacio ? t('cohPieClaustro') : '']
+        },
+        anchos: { 0: { cellWidth: 70, fontStyle: 'bold' }, 1: { cellWidth: 30 }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 25, halign: 'center' }, 4: { cellWidth: 18, halign: 'center' },
+                  5: { cellWidth: 28, halign: 'center' }, 6: { cellWidth: 18, halign: 'center' }, 7: { cellWidth: 29, halign: 'center' }, 8: { cellWidth: 29, halign: 'center' } },
+        alPintar: (d) => {
+          const f = d.section === 'body' && filas[d.row.index];
+          if (!f) return;
+          const c = { 4: () => cambio(f.mediaAhora, f.mediaAntes)?.color, 6: () => cambio(f.pctAhora, f.pctAntes, { pct: true, masEsPeor: true })?.color,
+            7: () => f.dejan && COLORS.danger, 8: () => f.recuperan && COLORS.success }[d.column.index]?.();
+          if (c) { d.cell.styles.textColor = c; d.cell.styles.fontStyle = 'bold'; }
+        }
       });
     }
 

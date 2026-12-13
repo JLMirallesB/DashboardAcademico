@@ -1,4 +1,4 @@
-/* Evolución: dos preguntas, dos pestañas
+/* Evolución: tres preguntas, tres pestañas
  *
  * Hasta el 13/12/2026 las dos iban una debajo de otra en la misma página: la
  * gráfica del curso arriba y, debajo, dos gráficas por asignatura, todas
@@ -9,6 +9,8 @@
  *    elegida arriba.
  *  · «De 1.º a 4.º» es la foto de UNA evaluación, la de la barra de arriba, que
  *    en esta pestaña vuelve a ser un desplegable.
+ *  · «Los mismos alumnos» sigue a cada uno de un año a otro, también en la
+ *    evaluación elegida arriba.
  *
  * Qué pestaña está abierta lo guarda el componente principal, porque de eso
  * depende lo que tiene que decir la barra de contexto.
@@ -17,15 +19,17 @@
 import React from 'react';
 import { EvolucionTiempo } from './evolucion/EvolucionTiempo.jsx';
 import { EvolucionNiveles } from './evolucion/EvolucionNiveles.jsx';
+import { EvolucionCohorte } from './evolucion/EvolucionCohorte.jsx';
 
 export const VistaEvolucion = ({ pestana, setPestana, t, modoEtapa, ...resto }) => {
   const pestanas = [
     { clave: 'tiempo', titulo: t('evoPestanaTiempo'), desc: t('evoPestanaTiempoDesc') },
-    { clave: 'niveles', titulo: t('evoPestanaNiveles' + modoEtapa), desc: t('evoPestanaNivelesDesc') }
+    { clave: 'niveles', titulo: t('evoPestanaNiveles' + modoEtapa), desc: t('evoPestanaNivelesDesc') },
+    { clave: 'cohorte', titulo: t('cohTitulo'), desc: t('cohPestanaDesc') }
   ];
   return (
     <div className="max-w-7xl mx-auto pb-24">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5" role="tablist">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5" role="tablist">
         {pestanas.map((p) => {
           const activa = p.clave === pestana;
           return (
@@ -39,9 +43,9 @@ export const VistaEvolucion = ({ pestana, setPestana, t, modoEtapa, ...resto }) 
           );
         })}
       </div>
-      {pestana === 'niveles'
-        ? <EvolucionNiveles t={t} modoEtapa={modoEtapa} {...resto} />
-        : <EvolucionTiempo t={t} modoEtapa={modoEtapa} {...resto} />}
+      {pestana === 'niveles' && <EvolucionNiveles t={t} modoEtapa={modoEtapa} {...resto} />}
+      {pestana === 'cohorte' && <EvolucionCohorte t={t} modoEtapa={modoEtapa} {...resto} />}
+      {pestana === 'tiempo' && <EvolucionTiempo t={t} modoEtapa={modoEtapa} {...resto} />}
     </div>
   );
 };

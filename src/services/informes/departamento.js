@@ -6,7 +6,9 @@
  */
 
 import { crearLienzo, TINTA, cursoConBarra, fNota, fPct, fEntero, cambio } from './lienzo.js';
-import { informeDeDepartamento } from '../../nucleo/departamentos.js';
+import { TEMA } from './tema.js';
+import { cohorteDe, nivelAnterior } from '../../nucleo/cohorte.js';
+import { departamentoDe, informeDeDepartamento } from '../../nucleo/departamentos.js';
 import { calificaciones, esReservado, MAXIMO_RESERVADO } from '../../nucleo/resumen-informe.js';
 import { valoracionDeCelda } from '../../nucleo/transversal.js';
 import { MINIMO_TENDENCIA } from '../../nucleo/estadistica.js';
@@ -15,7 +17,7 @@ import { parseTrimestre } from '../../nucleo/texto.js';
 const M = 15;
 const PIE = 14;
 
-export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMomento, trimestresDisponibles, umbrales, nombreCentro, fecha, t }) => {
+export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMomento, trimestresDisponibles, umbrales, metadata = {}, nombreCentro, fecha, t }) => {
   const r = informeDeDepartamento({ clave, datosCompletos, trimestresDelMomento, trimestresDisponibles, umbrales });
   if (!r) return null;
   const L = crearLienzo('a4');
@@ -27,10 +29,7 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
   const nombreEtapa = (e) => t(e === 'EEM' ? 'elementaryEducation' : 'professionalEducation');
   const etapas = r.etapas.slice().sort((a, b) => a.etapa.localeCompare(b.etapa));
 
-  const cabecera = () => {
-    L.texto(nombreCentro || '', M, 10, { tam: 8.5, color: TINTA.suave });
-    L.texto(`${t('depTitulo')} ${nombreDep} · ${evaluacion}`, ancho - M, 10, { tam: 8.5, color: TINTA.suave, align: 'right' });
-  };
+  const cabecera = () => TEMA.cabecera(L, { centro: nombreCentro, texto: `${t('depTitulo')} ${nombreDep} · ${evaluacion}` });
   const pagina = (titulo, sub) => {
     pdf.addPage(); cabecera();
     L.texto(titulo, M, 21, { tam: 17, negrita: true, color: TINTA.negro });
@@ -40,11 +39,7 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
   const sitio = (y, hace) => { if (y + hace <= alto - PIE) return y; pdf.addPage(); cabecera(); return 20; };
 
   /* ---- 1. De un vistazo ---- */
-  pdf.setFillColor(...TINTA.negro); pdf.rect(0, 0, ancho, 33, 'F');
-  L.texto(`${t('depTitulo')} ${nombreDep}`, M, 16, { tam: 21, negrita: true, color: TINTA.blanco });
-  L.texto(evaluacion, M, 26, { tam: 13, color: TINTA.blanco });
-  L.texto(nombreCentro || '', ancho - M, 16, { tam: 11, color: TINTA.blanco, align: 'right' });
-  if (fecha) L.texto(fecha, ancho - M, 26, { tam: 9, color: TINTA.gris, align: 'right' });
+  TEMA.banda(L, { titulo: `${t('depTitulo')} ${nombreDep}`, momento: evaluacion, centro: nombreCentro, fecha });
 
   let y = 43;
   etapas.forEach((e) => {
@@ -121,8 +116,8 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
     const y0 = 38 + k * (altoBloque + 3), h = altoBloque - 24;
     const rep = (c) => { const n = Object.values(c.distribucion).reduce((a, b) => a + (Number(b) || 0), 0);
       return Array.from({ length: 10 }, (_, i) => (n ? ((Number(c.distribucion[i + 1]) || 0) / n) * 100 : null)); };
-    const series = [{ nombre: t('depCentro'), color: TINTA.gris, valores: rep(e.total.centro) },
-                    { nombre: nombreDep, color: TINTA.azul, valores: rep(e.total.ahora) }];
+    const series = [{ nombre: t('depCentro'), color: TEMA.antes, valores: rep(e.total.centro) },
+                    { nombre: nombreDep, color: TEMA.ahora, valores: rep(e.total.ahora) }];
     L.texto(nombreEtapa(e.etapa), M, y0, { tam: 12, negrita: true, color: TINTA.negro });
     L.leyenda(series, M + 72, y0, { tam: 9 });
     L.barras({ x: M + 9, y: y0 + 8, w: 150, h, rotulos: Array.from({ length: 10 }, (_, i) => String(i + 1)), series, tam: 8, conValor: 1 });
@@ -163,6 +158,26 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
     /* En el hueco del pie, que siempre está: al final de la tabla se iba solo
        a otra página. */
     L.texto(t('claNotaCohorte'), M, alto - 11, { tam: 8.5, color: TINTA.suave });
+  }
+
+  /* ---- 5. Los mismos alumnos ---- */
+  const coh = cohorteDe({ metadata, trimestres: trimestresDelMomento, incluye: (a) => departamentoDe(a) === clave });
+  if (coh && coh.asignaturas.length) {
+    pagina(t('cohTitulo'), t('cohDesc').replace('{curso}', cursoConBarra((etapas.find((e) => e.cursoAntes) || {}).cursoAntes)));
+    const anchos = { 0: { cellWidth: 66, fontStyle: 'bold' }, 1: { cellWidth: 32 } };
+    for (let i = 2; i < 9; i++) anchos[i] = { halign: 'center' };
+    const fin = L.tabla({ y: 33, margen: M, tam: 8.5, relleno: coh.asignaturas.length > 22 ? 1.1 : 1.6, anchos, alSaltar: cabecera,
+      cabecera: [t('subject'), t('cohPaso'), t('cohMismos'), `${t('average')} ${t('cohAntes').toLowerCase()}`, t('cohAhora'), `${t('fam_colSuspensos')} ${t('cohAntes').toLowerCase()}`, t('cohAhora'), t('cohDejan'), t('cohRecuperan')],
+      filas: coh.asignaturas.map((f) => {
+        const cn = cambio(f.mediaAhora, f.mediaAntes), cs = cambio(f.pctAhora, f.pctAntes, { pct: true, masEsPeor: true });
+        const est = (c) => ({ fontStyle: 'bold', textColor: c || TINTA.suave });
+        return [f.asignatura, `${nivelAnterior(f.nivel)} a ${f.nivel}`, String(f.mismos), fNota(f.mediaAntes), { content: fNota(f.mediaAhora), styles: est(cn && cn.color) },
+          fPct(f.pctAntes), { content: fPct(f.pctAhora), styles: est(cs && cs.color) }, { content: String(f.dejan), styles: est(f.dejan ? TINTA.rojo : null) }, { content: String(f.recuperan), styles: est(f.recuperan ? TINTA.verde : null) }];
+      }),
+      alPintar: (d) => { if (d.section === 'head' && d.column.index > 1) d.cell.styles.halign = 'center'; } });
+    y = sitio(fin + 6, 14);
+    if (coh.reservadas) { L.texto(t('cohReservadas').replace('{n}', coh.reservadas), M, y, { tam: 8.5, color: TINTA.suave }); y += 5; }
+    L.texto(t('cohNota'), M, y, { tam: 8.5, color: TINTA.suave, anchoMax: ancho - 2 * M });
   }
 
   const total = pdf.getNumberOfPages();

@@ -104,7 +104,7 @@ const DashboardAcademico = () => {
   const [vistaDificultad, setVistaDificultad] = useState('niveles'); // 'niveles' o 'global'
 
   // Vista de Evolución: qué pestaña, qué medida y los filtros de la tabla
-  const [pestanaEvolucion, setPestanaEvolucion] = useState('tiempo'); // 'tiempo' o 'niveles'
+  const [pestanaEvolucion, setPestanaEvolucion] = useState('tiempo'); // 'tiempo', 'niveles' o 'cohorte'
   const [medidaEvolucion, setMedidaEvolucion] = useState('notaMedia'); // 'notaMedia' o 'suspendidos'
   const [filtrosNiveles, setFiltrosNiveles] = useState(SIN_FILTROS);
 
@@ -155,6 +155,7 @@ const DashboardAcademico = () => {
        ocupa la tabla. */
     incluirComparativaTransversal: false,
     incluirTablaNiveles: true,
+    incluirCohorte: true,
     /* Estas tres no estaban aquí: la ventana las daba por marcadas y el
        generador por apagadas, así que se prometían y no salían. La
        distribución es una página por asignatura: se enciende a propósito. */
@@ -242,10 +243,10 @@ const DashboardAcademico = () => {
      tampoco obedece a un momento concreto. «Familias» no, que es la foto de
      uno solo. */
   const VISTAS_COMPARATIVAS = ['estadisticas', 'evolucion', 'alertas'];
-  /* La segunda pestaña de Evolución es la foto de una evaluación: ahí la barra
-     tiene que dejar elegirla. */
+  /* Salvo la primera pestaña, Evolución mira UNA evaluación: ahí la barra tiene
+     que dejar elegirla. */
   const esComparativa = VISTAS_COMPARATIVAS.includes(vistaActual) &&
-    !(vistaActual === 'evolucion' && pestanaEvolucion === 'niveles');
+    !(vistaActual === 'evolucion' && pestanaEvolucion !== 'tiempo');
 
   /* El rótulo de cada vista, el mismo que usa la navegación lateral: si se
      escribieran dos veces, acabarían diciendo cosas distintas. */
@@ -1458,7 +1459,7 @@ const DashboardAcademico = () => {
     () => asignaturasSinDepartamento(datosCompletos, ficherosDelMomento), [datosCompletos, ficherosDelMomento]);
 
   const handleInformeCorto = useCallback(() => {
-    const comun = { datosCompletos, trimestresDelMomento: ficherosDelMomento, trimestresDisponibles,
+    const comun = { datosCompletos, trimestresDelMomento: ficherosDelMomento, trimestresDisponibles, metadata,
       nombreCentro: configInforme.nombreCentro, fecha: new Date().toLocaleDateString(idioma === 'va' ? 'ca-ES' : 'es-ES'), t };
     try {
       if (configInforme.tipo === 'claustro') {
@@ -1475,7 +1476,7 @@ const DashboardAcademico = () => {
       console.error('[PDF] Error:', error);
       alert(`${t('errorGeneratingPDF')}: ${error.message}`);
     }
-  }, [datosCompletos, ficherosDelMomento, trimestresDisponibles, configInforme.nombreCentro, configInforme.tipo, agrupacionesCompletas,
+  }, [datosCompletos, ficherosDelMomento, trimestresDisponibles, metadata, configInforme.nombreCentro, configInforme.tipo, agrupacionesCompletas,
       correlacionesCompletas, umbrales, idioma, t]);
 
   const bajar = (url, nombre) => {
@@ -1564,6 +1565,7 @@ const DashboardAcademico = () => {
         trimestreSeleccionado,
         datosCompletos,
         configInforme: { ...configInforme, modoEtapa },
+        metadataPorTrimestre: metadata,
         kpisGlobales,
         correlacionesTrimestre,
         analisisDificultad,
@@ -2547,6 +2549,7 @@ const DashboardAcademico = () => {
           getTrendInfo={getTrendInfo}
           hayVariosCursos={hayVariosCursos}
           medida={medidaEvolucion}
+          metadata={metadata}
           modoEtapa={modoEtapa}
           nivelesDisponibles={nivelesDisponibles}
           nivelesSinGlobalEtapa={nivelesSinGlobalEtapa}

@@ -8,6 +8,8 @@
  */
 
 import { crearLienzo, TINTA, COLORES_LINEA, cursoConBarra, fNota, fPct, fEntero, cambio } from './lienzo.js';
+import { TEMA } from './tema.js';
+import { cohorteDe, nivelAnterior, sumarCohorte } from '../../nucleo/cohorte.js';
 import { resumenDeEtapa, calificaciones } from '../../nucleo/resumen-informe.js';
 import { parseTrimestre, ordenDeEvaluacion } from '../../nucleo/texto.js';
 import { paresDe, porNiveles, paresMasFuertes } from '../../nucleo/correlaciones.js';
@@ -17,27 +19,20 @@ const M = 18;
 
 /** @param trimestresDelMomento  los ficheros que entran, uno por etapa */
 export const informeClaustro = ({ datosCompletos, trimestresDelMomento, trimestresDisponibles, agrupacionesCompletas = {},
-  correlacionesCompletas = {}, nombreCentro, fecha, t }) => {
+  correlacionesCompletas = {}, metadata = {}, nombreCentro, fecha, t }) => {
   const L = crearLienzo('pantalla');
   const { pdf, ancho, alto } = L;
   const orden = trimestresDelMomento.slice().sort((a, b) => parseTrimestre(a).etapa.localeCompare(parseTrimestre(b).etapa));
   const primero = parseTrimestre(orden[0]);
   const evaluacion = t('evaluacion_' + primero.base) || primero.base;
 
-  /* Portada. */
-  pdf.setFillColor(...TINTA.negro); pdf.rect(0, 0, ancho, alto, 'F');
-  L.texto(nombreCentro || '', M, 26, { tam: 17, color: TINTA.blanco });
-  L.texto(t('claTitulo'), M, alto / 2 - 4, { tam: 48, color: TINTA.blanco, negrita: true });
-  L.texto(`${evaluacion}  |  ${t('academicYear')} ${cursoConBarra(primero.curso)}`, M, alto / 2 + 16, { tam: 25, color: TINTA.blanco });
-  if (fecha) L.texto(fecha, M, alto - 16, { tam: 12, color: TINTA.gris });
+  const momento = `${evaluacion} · ${cursoConBarra(primero.curso)}`;
+  TEMA.portada(L, { centro: nombreCentro, titulo: t('claTitulo'), subtitulo: `${evaluacion}  |  ${t('academicYear')} ${cursoConBarra(primero.curso)}`, fecha });
 
   const nombreEtapa = (e) => t(e === 'EEM' ? 'elementaryEducation' : 'professionalEducation');
   const pagina = (etapa, titulo) => {
     pdf.addPage();
-    pdf.setFillColor(...(etapa === 'EEM' ? [4, 120, 87] : [109, 40, 217])); pdf.rect(0, 0, 5, alto, 'F');
-    L.texto(nombreEtapa(etapa), M, 15, { tam: 13, color: TINTA.suave });
-    L.texto(titulo, M, 27, { tam: 27, negrita: true, color: TINTA.negro });
-    L.texto(`${evaluacion} · ${cursoConBarra(primero.curso)}`, ancho - M, 15, { tam: 12, color: TINTA.suave, align: 'right' });
+    TEMA.pagina(L, { etapa, nombreEtapa: nombreEtapa(etapa), titulo, momento });
     L.texto(String(pdf.getNumberOfPages()), ancho - M, alto - 7, { tam: 10, color: TINTA.suave, align: 'right' });
   };
 
@@ -50,12 +45,14 @@ export const informeClaustro = ({ datosCompletos, trimestresDelMomento, trimestr
     const pie = (campo, f, op) => (r.cursoAntes && typeof ayer[campo] === 'number'
       ? [{ texto: `${cAntes}: ${f(ayer[campo])}` }, cambio(hoy[campo], ayer[campo], op)] : []);
 
+    if (TEMA.separador) { pdf.addPage(); TEMA.separador(L, { titulo: nombreEtapa(etapa) }); }
+
     /* 1 — Indicadores y alumnado. */
     pagina(etapa, t('claIndicadores'));
     const w5 = (ancho - 2 * M - 4 * 6) / 5;
-    [[t('kpiCenterAvg'), fNota(hoy.notaMedia), pie('notaMedia', fNota)],
+    [[t('average'), fNota(hoy.notaMedia), pie('notaMedia', fNota)],
      [t('kpiStdDev'), fNota(hoy.desviacion), pie('desviacion', fNota, { neutro: true })],
-     [t('kpiMode'), fEntero(hoy.moda), r.cursoAntes ? [{ texto: `${cAntes}: ${fEntero(ayer.moda)}` }] : []],
+     [t('mode'), fEntero(hoy.moda), r.cursoAntes ? [{ texto: `${cAntes}: ${fEntero(ayer.moda)}` }] : []],
      [t('fam_colAprobados'), fPct(hoy.aprobados), pie('aprobados', fPct, { pct: true })],
      [t('fam_colSuspensos'), fPct(hoy.suspendidos), pie('suspendidos', fPct, { pct: true, masEsPeor: true })]
     ].forEach(([rotulo, valor, notas], i) => L.tarjeta({ x: M + i * (w5 + 6), y: 38, w: w5, h: 48, rotulo, valor, notas, escala: 1.45 }));
@@ -74,8 +71,8 @@ export const informeClaustro = ({ datosCompletos, trimestresDelMomento, trimestr
     pagina(etapa, t('claDistribucion'));
     const reparto = (c) => { const n = Object.values(c.distribucion).reduce((a, b) => a + b, 0);
       return Array.from({ length: 10 }, (_, i) => (n ? (c.distribucion[i + 1] / n) * 100 : null)); };
-    const azul = { nombre: cAhora, color: TINTA.azul, valores: reparto(hoy) };
-    const series = r.total.antes ? [{ nombre: cAntes, color: TINTA.gris, valores: reparto(ayer) }, azul] : [azul];
+    const azul = { nombre: cAhora, color: TEMA.ahora, valores: reparto(hoy) };
+    const series = r.total.antes ? [{ nombre: cAntes, color: TEMA.antes, valores: reparto(ayer) }, azul] : [azul];
     L.leyenda(series, M + 8, 40, { tam: 13 });
     L.barras({ x: M + 12, y: 50, w: 168, h: 108, rotulos: Array.from({ length: 10 }, (_, i) => String(i + 1)), series, tam: 11, conValor: series.length - 1 });
     L.texto(t('claPorcentajeNotas'), M + 96, 172, { tam: 11, color: TINTA.suave, align: 'center' });
@@ -132,8 +129,8 @@ export const informeClaustro = ({ datosCompletos, trimestresDelMomento, trimestr
     if (r.total.antes) {
       pagina(etapa, `${t('claFrente')} ${cAntes}`);
       const sup = (c) => (c ? c.suspendidos : null);
-      const s5 = [{ nombre: cAntes, color: TINTA.gris, valores: r.niveles.map((n) => sup(n.antes)) },
-                  { nombre: cAhora, color: TINTA.azul, valores: r.niveles.map((n) => sup(n.ahora)) }];
+      const s5 = [{ nombre: cAntes, color: TEMA.antes, valores: r.niveles.map((n) => sup(n.antes)) },
+                  { nombre: cAhora, color: TEMA.ahora, valores: r.niveles.map((n) => sup(n.ahora)) }];
       L.texto(t('fam_colSuspensos'), M + 8, 41, { tam: 14, negrita: true });
       L.leyenda(s5, M + 60, 41, { tam: 13 });
       L.barras({ x: M + 12, y: 52, w: 140, h: 104, rotulos: r.niveles.map((n) => n.nivel), series: s5, tam: 11, conValor: 1 });
@@ -150,6 +147,32 @@ export const informeClaustro = ({ datosCompletos, trimestresDelMomento, trimestr
         cabecera: [t('level'), t('average'), '', t('fam_colSuspensos'), ''],
         filas: [...r.niveles.map((n) => fila(n.nivel, n.ahora, n.antes)), fila(t('claTotal'), hoy, ayer, true)] });
       L.texto(t('claNotaCohorte'), M, 173, { tam: 11, color: TINTA.suave, anchoMax: ancho - 2 * M });
+    }
+
+    /* 6 — Los mismos alumnos. Aquí sí es la misma gente. */
+    const coh = cohorteDe({ metadata, trimestres: [trimestre] });
+    const pasos = coh ? coh.totales.filter((f) => f.mediaAntes !== null) : [];
+    if (pasos.length) {
+      pagina(etapa, t('cohTitulo'));
+      const de = (n) => `${nivelAnterior(n)} a ${n}`;
+      const s6 = [{ nombre: cAntes, color: TEMA.antes, valores: pasos.map((f) => f.pctAntes) }, { nombre: cAhora, color: TEMA.ahora, valores: pasos.map((f) => f.pctAhora) }];
+      L.texto(t('fam_colSuspensos'), M + 8, 41, { tam: 14, negrita: true });
+      L.leyenda(s6, M + 54, 41, { tam: 13 });
+      L.barras({ x: M + 12, y: 52, w: 92, h: 100, rotulos: pasos.map((f) => f.nivel), series: s6, tam: 11, conValor: 1 });
+      const fila = (nombre, f, alumnos) => {
+        const cn = cambio(f.mediaAhora, f.mediaAntes), cs = cambio(f.pctAhora, f.pctAntes, { pct: true, masEsPeor: true });
+        const est = (c) => ({ fontStyle: 'bold', textColor: (c && c.color) || TINTA.texto });
+        return [{ content: nombre, styles: { fontStyle: 'bold' } }, alumnos, { content: `${fNota(f.mediaAntes)} → ${fNota(f.mediaAhora)}`, styles: est(cn) },
+          { content: `${fPct(f.pctAntes)} → ${fPct(f.pctAhora)}`, styles: est(cs) }, { content: String(f.dejan), styles: { halign: 'center' } }, { content: String(f.recuperan), styles: { halign: 'center' } }];
+      };
+      const alumnosDe = (n) => String((coh.alumnos.find((x) => x.nivel === n) || {}).mismos ?? '—');
+      L.tabla({ y: 34, x: 130, margen: M, ancho: ancho - M - 130, tam: 12, tamCabecera: 10.5, relleno: 3.2,
+        anchos: { 0: { cellWidth: 37.5 }, 1: { cellWidth: 25, halign: 'center' }, 2: { cellWidth: 34 }, 3: { cellWidth: 40 }, 4: { cellWidth: 27 }, 5: { cellWidth: 27 } },
+        alPintar: (d) => { if (d.section === 'head' && [1, 4, 5].includes(d.column.index)) d.cell.styles.halign = 'center'; },
+        cabecera: [t('cohPaso'), t('cohAlumnos'), t('average'), t('fam_colSuspensos'), t('cohDejanCorto'), t('cohRecuperanCorto')],
+        filas: [...pasos.map((f) => fila(de(f.nivel), f, alumnosDe(f.nivel))),
+          ...(pasos.length > 1 ? [fila(t('claTotal'), sumarCohorte(pasos), String(pasos.reduce((s, f) => s + Number(alumnosDe(f.nivel)), 0)))] : [])] });
+      L.texto(`${t('cohDesc').replace('{curso}', cAntes)} ${t('cohPieClaustro')}`, M, 168, { tam: 11, color: TINTA.suave, anchoMax: ancho - 2 * M });
     }
   });
 

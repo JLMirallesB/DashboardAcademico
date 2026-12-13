@@ -184,6 +184,11 @@ export const ReportModal = ({
                   label={t('infTablaNiveles')}
                 />
                 <CheckboxOption
+                  checked={config.incluirCohorte !== false}
+                  onChange={(e) => updateConfig('incluirCohorte', e.target.checked)}
+                  label={t('cohTitulo')}
+                />
+                <CheckboxOption
                   checked={!!config.incluirComparativaTransversal}
                   onChange={(e) => updateConfig('incluirComparativaTransversal', e.target.checked)}
                   label={t('infLineas')}

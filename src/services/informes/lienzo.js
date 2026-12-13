@@ -8,6 +8,7 @@
 
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { TEMA } from './tema.js';
 
 export const TINTA = {
   negro: [17, 24, 39], texto: [30, 41, 59], suave: [100, 116, 139], linea: [226, 232, 240], fondo: [246, 248, 250],
@@ -28,16 +29,17 @@ export const crearLienzo = (formato) => {
     : new jsPDF({ orientation: 'l', unit: 'mm', format: 'a4' });
   const ancho = pdf.internal.pageSize.getWidth(), alto = pdf.internal.pageSize.getHeight();
   const L = { pdf, ancho, alto };
+  TEMA.preparar(pdf);
 
   L.texto = (s, x, y, { tam = 10, color = TINTA.texto, negrita = false, cursiva = false, align = 'left', anchoMax } = {}) => {
-    pdf.setFont('helvetica', negrita ? 'bold' : (cursiva ? 'italic' : 'normal'));
+    pdf.setFont(TEMA.fuente, negrita ? 'bold' : (cursiva ? 'italic' : 'normal'));
     pdf.setFontSize(tam);
     pdf.setTextColor(...color);
     const t = anchoMax ? pdf.splitTextToSize(imprimible(s), anchoMax) : imprimible(s);
     pdf.text(t, x, y, { align });
     return Array.isArray(t) ? t.length : 1;
   };
-  L.caja = (x, y, w, h, { relleno = TINTA.fondo, borde = null, radio = 2.5 } = {}) => {
+  L.caja = (x, y, w, h, { relleno = TEMA.tarjeta, borde = null, radio = 2.5 } = {}) => {
     pdf.setFillColor(...relleno);
     if (borde) { pdf.setDrawColor(...borde); pdf.setLineWidth(0.3); }
     pdf.roundedRect(x, y, w, h, radio, radio, borde ? 'FD' : 'F');
@@ -58,7 +60,7 @@ export const crearLienzo = (formato) => {
   L.leyenda = (nombres, x, y, { tam = 9, rayas = false, anchoMax = 1e9 } = {}) => {
     let cx = x, cy = y;
     nombres.forEach(({ nombre, color }) => {
-      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(tam);
+      pdf.setFont(TEMA.fuente, 'normal'); pdf.setFontSize(tam);
       const w = pdf.getTextWidth(imprimible(nombre)) + 11;
       if (cx + w > x + anchoMax) { cx = x; cy += tam * 0.55; }
       pdf.setFillColor(...color); pdf.setDrawColor(...color);
@@ -118,13 +120,13 @@ export const crearLienzo = (formato) => {
   };
 
   /** Una tabla con el estilo de la casa. Devuelve dónde acaba. */
-  L.tabla = ({ y, cabecera, filas, margen, anchos, tam = 9, alPintar, ancho: anchoTabla, x, relleno = 2, alSaltar }) => {
+  L.tabla = ({ y, cabecera, filas, margen, anchos, tam = 9, alPintar, ancho: anchoTabla, x, relleno = 2, alSaltar, tamCabecera }) => {
     autoTable(pdf, {
       startY: y, head: [cabecera.map(imprimible)],
       body: filas.map((f) => f.map((c) => (c && typeof c === 'object' ? { ...c, content: imprimible(c.content) } : imprimible(c)))),
       theme: 'plain', tableWidth: anchoTabla || 'auto',
-      styles: { font: 'helvetica', fontSize: tam, cellPadding: relleno, textColor: TINTA.texto, lineColor: TINTA.linea, lineWidth: { bottom: 0.2 }, valign: 'middle' },
-      headStyles: { fontStyle: 'bold', textColor: TINTA.negro, lineColor: TINTA.negro, lineWidth: { bottom: 0.5 } },
+      styles: { font: TEMA.fuente, fontSize: tam, cellPadding: relleno, textColor: TINTA.texto, lineColor: TINTA.linea, lineWidth: { bottom: 0.2 }, valign: 'middle' },
+      headStyles: { fontStyle: 'bold', fontSize: tamCabecera || tam, textColor: TINTA.negro, lineColor: TINTA.negro, lineWidth: { bottom: 0.5 } },
       columnStyles: anchos, margin: { left: x ?? margen, right: margen, top: 28, bottom: 16 },
       rowPageBreak: 'avoid', didParseCell: alPintar, didDrawPage: (d) => { if (d.pageNumber > 1 && alSaltar) alSaltar(); }
     });
