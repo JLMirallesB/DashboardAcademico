@@ -16,7 +16,8 @@ import FamiliasAsignaturas from './components/vistas/FamiliasAsignaturas.jsx';
 import { ResumenEjecutivo } from './components/vistas/ResumenEjecutivo.jsx';
 import { senalesDeUnMomento } from './nucleo/senales.js';
 import { analizarDificultadDelMomento } from './nucleo/dificultad.js';
-import { serieEvolucionNiveles } from './nucleo/evolucion.js';
+import { serieEvolucionNiveles, momentosEnFila } from './nucleo/evolucion.js';
+import { filasTransversales, SIN_FILTROS } from './nucleo/transversal.js';
 import { ajustarSelecciones, ajustarSeleccionesEvolucion } from './nucleo/selecciones.js';
 import { compararTrimestres, esAgregado, mismoMomento, cursosDe, momentosDe, esDelMomento, parseTrimestre as parseClave } from './nucleo/texto.js';
 
@@ -30,6 +31,10 @@ import { PreviewModal } from './components/modals/PreviewModal.jsx';
 import { MainLayout } from './components/layout/MainLayout.jsx';
 import { PDFChartRenderer } from './components/pdf/PDFChartRenderer.jsx';
 import { generarInformePDF } from './services/pdfGenerator.js';
+import { informeClaustro, trimestresDelMomento } from './services/informes/claustro.js';
+import { informeDepartamentoPDF } from './services/informes/departamento.js';
+import { DEPARTAMENTOS, asignaturasSinDepartamento } from './nucleo/departamentos.js';
+import { DepartamentosModal } from './components/modals/DepartamentosModal.jsx';
 import { captureChartAsImage, waitForRender } from './utils/chartCapture.js';
 import { VistaKPIs } from './components/vistas/VistaKPIs.jsx';
 import { VistaDificultad } from './components/vistas/VistaDificultad.jsx';
@@ -81,7 +86,9 @@ const DashboardAcademico = () => {
   /* «¿Vamos mejor que el año pasado?» — el eje pasa a ser la evaluación y cada
      curso académico una línea. Solo tiene sentido con dos cursos cargados, así
      que el interruptor no aparece antes. */
-  const [entreCursos, setEntreCursos] = useState(false);
+  /* `null` es «no ha elegido»: con dos cursos cargados sale marcado solo, y en
+     cuanto lo toca manda lo que haya puesto. */
+  const [entreCursosElegido, setEntreCursos] = useState(null);
   const [asignaturaComparada, setAsignaturaComparada] = useState('Lenguaje Musical');
   const [ordenCorrelaciones, setOrdenCorrelaciones] = useState('desc'); // 'desc', 'asc', 'none'
   const [ejeCorrelaciones, setEjeCorrelaciones] = useState('niveles'); // 'pares' o 'niveles'
@@ -96,15 +103,17 @@ const DashboardAcademico = () => {
   // Vista de dificultad: por niveles o global
   const [vistaDificultad, setVistaDificultad] = useState('niveles'); // 'niveles' o 'global'
 
-  // Filtros de análisis transversal en Evolución
-  const [filtroTendenciaMedia, setFiltroTendenciaMedia] = useState('all'); // 'all' o tipo de tendencia específico para nota media
-  const [filtroTendenciaSuspensos, setFiltroTendenciaSuspensos] = useState('all'); // 'all' o tipo de tendencia específico para suspensos
+  // Vista de Evolución: qué pestaña, qué medida y los filtros de la tabla
+  const [pestanaEvolucion, setPestanaEvolucion] = useState('tiempo'); // 'tiempo', 'niveles' o 'cohorte'
+  const [medidaEvolucion, setMedidaEvolucion] = useState('notaMedia'); // 'notaMedia' o 'suspendidos'
+  const [filtrosNiveles, setFiltrosNiveles] = useState(SIN_FILTROS);
 
   // Selecciones específicas para vista de evolución (independiente de estadísticas)
-  const [seleccionesEvolucion, setSeleccionesEvolucion] = useState([
-    { nivel: 'GLOBAL', asignatura: 'Total' }
-  ]);
-  const [asignaturasTransversal, setAsignaturasTransversal] = useState([]); // Asignaturas seleccionadas para comparativa transversal
+  /* Una lista por etapa: 4.º de elemental no existe en profesional, y al volver
+     hay que encontrarlo como estaba. Ver `seleccionesEvolucion` más abajo. */
+  const [evolucionPorEtapa, setEvolucionPorEtapa] = useState({
+    ultima: [{ nivel: 'GLOBAL', asignatura: 'Total' }]
+  });
 
   // Gestión de etapas educativas (EEM / EPM / TODOS)
   const [modoEtapa, setModoEtapa] = useState('EEM'); // 'EEM' | 'EPM' | 'TODOS'
@@ -130,6 +139,9 @@ const DashboardAcademico = () => {
      poder revocarla: si no, cada informe que se genera deja en memoria su
      copia entera —y son megas— hasta que se recarga la página. */
   const [vistaPrevia, setVistaPrevia] = useState(null);
+  /* Los PDF de los departamentos, ya hechos y sin bajar: [{ clave, nombre, url,
+     archivo, paginas }]. */
+  const [informesDepartamentos, setInformesDepartamentos] = useState(null);
   const [configInforme, setConfigInforme] = useState({
     nombreCentro: 'Conservatorio Profesional de Música',
     cursoAcademico: '2024-2025',
@@ -139,7 +151,18 @@ const DashboardAcademico = () => {
     incluirMapaDispersion: true,
     incluirEvolucionCorrelaciones: true,
     incluirCorrelaciones: true,
-    incluirComparativaTransversal: true,
+    /* Las gráficas de diez líneas cruzadas, solo si se piden: su sitio lo
+       ocupa la tabla. */
+    incluirComparativaTransversal: false,
+    incluirTablaNiveles: true,
+    incluirCohorte: true,
+    /* Estas tres no estaban aquí: la ventana las daba por marcadas y el
+       generador por apagadas, así que se prometían y no salían. La
+       distribución es una página por asignatura: se enciende a propósito. */
+    incluirAnalisisTendencias: true,
+    incluirEvolucionNotas: true,
+    incluirDistribucionNotas: false,
+    tipo: 'completo',
     incluirDatosAsignaturas: true,
     incluirDificultad: true,
     /* Las secciones que antes no salían del navegador, y el índice. Todas
@@ -220,6 +243,10 @@ const DashboardAcademico = () => {
      tampoco obedece a un momento concreto. «Familias» no, que es la foto de
      uno solo. */
   const VISTAS_COMPARATIVAS = ['estadisticas', 'evolucion', 'alertas'];
+  /* Salvo la primera pestaña, Evolución mira UNA evaluación: ahí la barra tiene
+     que dejar elegirla. */
+  const esComparativa = VISTAS_COMPARATIVAS.includes(vistaActual) &&
+    !(vistaActual === 'evolucion' && pestanaEvolucion !== 'tiempo');
 
   /* El rótulo de cada vista, el mismo que usa la navegación lateral: si se
      escribieran dos veces, acabarían diciendo cosas distintas. */
@@ -233,6 +260,11 @@ const DashboardAcademico = () => {
 
   const momentosDisponibles = useMemo(
     () => momentosDe(trimestresDisponibles), [trimestresDisponibles]);
+
+  /* Los que recorren Evolución y Alertas: los de la etapa que se mira y sin la
+     extraordinaria. Decía «7 momentos» en elemental, que tenía cuatro. */
+  const momentosComparados = useMemo(
+    () => momentosEnFila(trimestresDisponibles, modoEtapa).momentos, [trimestresDisponibles, modoEtapa]);
 
   const momentoActual = useMemo(() => {
     const p = parseClave(trimestreSeleccionado);
@@ -273,6 +305,7 @@ const DashboardAcademico = () => {
      ruido; con dos, no decirlo es dejar al usuario sin saber qué mira. */
   const hayVariosCursos = useMemo(
     () => cursosDe(trimestresDisponibles).length > 1, [trimestresDisponibles]);
+  const entreCursos = entreCursosElegido === null ? hayVariosCursos : entreCursosElegido;
 
   /* La portada del informe llevaba el centro y el curso escritos a mano en el
      estado inicial —«Conservatorio Profesional de Música», «2024-2025»— y el
@@ -303,10 +336,10 @@ const DashboardAcademico = () => {
   const rotularMomento = useCallback(
     (m) => rotularMomentoComun(m, hayVariosCursos), [hayVariosCursos]);
 
-  /* De qué habla la vista. Estas tres, en modo TODOS, miran las dos etapas del
+  /* De qué habla la vista. Estas, en modo TODOS, miran las dos etapas del
      momento, así que no pueden rotularse con el fichero de una. */
   const rotuloDeLaVista = useMemo(() => {
-    const m = modoEtapa === 'TODOS' && ['dificultad', 'resumen', 'correlaciones'].includes(vistaActual)
+    const m = modoEtapa === 'TODOS' && ['dificultad', 'resumen', 'correlaciones', 'evolucion'].includes(vistaActual)
       ? momentosDisponibles.find((x) => esDelMomento(trimestreSeleccionado, x)) : null;
     return m ? rotularMomento(m) : rotuloTrimestre(trimestreSeleccionado);
   }, [modoEtapa, vistaActual, momentosDisponibles, trimestreSeleccionado, rotularMomento, rotuloTrimestre]);
@@ -873,11 +906,14 @@ const DashboardAcademico = () => {
     if (ajustadas !== selecciones) setSelecciones(ajustadas);
   }, [selecciones, compararNiveles, modoEtapa, trimestreSeleccionado, trimestresDisponibles, datosCompletos]);
 
-  useEffect(() => {
-    const ajustadas = ajustarSeleccionesEvolucion({ selecciones: seleccionesEvolucion, modoEtapa,
-      trimestresDisponibles, datosCompletos });
-    if (ajustadas !== seleccionesEvolucion) setSeleccionesEvolucion(ajustadas);
-  }, [seleccionesEvolucion, modoEtapa, trimestresDisponibles, datosCompletos]);
+  /* Se AJUSTA al leer, no se guarda ajustada: guardarla era lo que convertía
+     «4EEM» en «GLOBAL» para siempre con solo asomarse a profesional. */
+  const seleccionesEvolucion = useMemo(
+    () => ajustarSeleccionesEvolucion({ selecciones: evolucionPorEtapa[modoEtapa] || evolucionPorEtapa.ultima,
+      modoEtapa, trimestresDisponibles, datosCompletos }),
+    [evolucionPorEtapa, modoEtapa, trimestresDisponibles, datosCompletos]);
+  const setSeleccionesEvolucion = useCallback(
+    (nuevas) => setEvolucionPorEtapa((p) => ({ ...p, [modoEtapa]: nuevas, ultima: nuevas })), [modoEtapa]);
 
   // Actualizar selecciones cuando cambia modoEtapa y compararNiveles está activo
   useEffect(() => {
@@ -1325,40 +1361,14 @@ const DashboardAcademico = () => {
   const tendenciasParaPDF = useMemo(() => {
     if (!trimestreSeleccionado || !datosCompletos[trimestreSeleccionado]) return [];
 
-    // Calcular tendencias para cada asignatura
-    const tendencias = todasLasAsignaturas.map(asignatura => {
-      const datosPorNivel = nivelesSinGlobalEtapa.map(nivel => {
-        // En modo TODOS, buscar el trimestre apropiado para cada nivel
-        const trimestreParaNivel = modoEtapa === 'TODOS'
-          ? getBestTrimestre(trimestreSeleccionado, nivel, trimestresDisponibles, detectarEtapa)
-          : trimestreSeleccionado;
-
-        const datos = datosCompletos[trimestreParaNivel]?.[nivel]?.[asignatura];
-        if (!datos) return null;
-
-        return {
-          nivel,
-          notaMedia: datos.stats?.notaMedia || datos.notaMedia || 0,
-          suspendidos: datos.stats?.suspendidos || 0
-        };
-      }).filter(Boolean);
-
-      // Necesitamos al menos 2 puntos para calcular tendencia
-      if (datosPorNivel.length < 2) return null;
-
-      const tendenciaMedia = calcularTendencia(datosPorNivel.map(d => d.notaMedia));
-      const tendenciaSuspensos = calcularTendencia(datosPorNivel.map(d => d.suspendidos));
-
-      return {
-        asignatura,
-        tendenciaMedia,
-        tendenciaSuspensos,
-        numNiveles: datosPorNivel.length
-      };
-    }).filter(Boolean);
-
-    return tendencias;
-  }, [trimestreSeleccionado, datosCompletos, todasLasAsignaturas, nivelesSinGlobalEtapa, modoEtapa, trimestresDisponibles, detectarEtapa, calcularTendencia]);
+    /* Las mismas filas que la tabla de Evolución: la cuenta estaba repetida
+       aquí. Hacen falta dos cursos para hablar de tendencia. */
+    return filasTransversales({ datosCompletos, trimestresDisponibles, trimestre: trimestreSeleccionado,
+      modoEtapa, asignaturas: todasLasAsignaturas, niveles: nivelesSinGlobalEtapa })
+      .filter((f) => f.puntos.length >= 2)
+      .map((f) => ({ asignatura: f.asignatura, tendenciaMedia: f.tendenciaMedia,
+                     tendenciaSuspensos: f.tendenciaSuspensos, numNiveles: f.puntos.length }));
+  }, [trimestreSeleccionado, datosCompletos, todasLasAsignaturas, nivelesSinGlobalEtapa, modoEtapa, trimestresDisponibles]);
 
   /* Las señales del momento que se mira, ordenadas por solidez. Se calculan
      aquí una vez y las usan las dos salidas —la pantalla y el informe—: si
@@ -1441,6 +1451,40 @@ const DashboardAcademico = () => {
     return resultado;
   }, [trimestreSeleccionado, datosCompletos, nivelesSinGlobalEtapa, configInforme.filtroAgrupaciones, agrupacionesCompletas]);
 
+  /* El claustro y los departamentos: los dos llevan las dos etapas de la misma
+     evaluación, se mire la que se mire en pantalla. */
+  const ficherosDelMomento = useMemo(
+    () => trimestresDelMomento(trimestresDisponibles, trimestreSeleccionado), [trimestresDisponibles, trimestreSeleccionado]);
+  const sinDepartamento = useMemo(
+    () => asignaturasSinDepartamento(datosCompletos, ficherosDelMomento), [datosCompletos, ficherosDelMomento]);
+
+  const handleInformeCorto = useCallback(() => {
+    const comun = { datosCompletos, trimestresDelMomento: ficherosDelMomento, trimestresDisponibles, metadata,
+      nombreCentro: configInforme.nombreCentro, fecha: new Date().toLocaleDateString(idioma === 'va' ? 'ca-ES' : 'es-ES'), t };
+    try {
+      if (configInforme.tipo === 'claustro') {
+        const { pdf, nombre, paginas } = informeClaustro({ ...comun, agrupacionesCompletas, correlacionesCompletas });
+        setVistaPrevia({ url: pdf.output('bloburl').toString(), nombre, paginas });
+      } else {
+        setInformesDepartamentos(DEPARTAMENTOS.map(({ clave }) => {
+          const r = informeDepartamentoPDF({ ...comun, clave, umbrales });
+          return r && { clave, nombre: t('dep_' + clave), url: r.pdf.output('bloburl').toString(), archivo: r.nombre, paginas: r.paginas };
+        }).filter(Boolean));
+      }
+      setMostrarModalInforme(false);
+    } catch (error) {
+      console.error('[PDF] Error:', error);
+      alert(`${t('errorGeneratingPDF')}: ${error.message}`);
+    }
+  }, [datosCompletos, ficherosDelMomento, trimestresDisponibles, metadata, configInforme.nombreCentro, configInforme.tipo, agrupacionesCompletas,
+      correlacionesCompletas, umbrales, idioma, t]);
+
+  const bajar = (url, nombre) => {
+    const a = document.createElement('a');
+    a.href = url; a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
   // Función para generar informe PDF (versión mejorada con gráficas)
   const handleGenerarInformePDF = useCallback(async () => {
 
@@ -1521,6 +1565,7 @@ const DashboardAcademico = () => {
         trimestreSeleccionado,
         datosCompletos,
         configInforme: { ...configInforme, modoEtapa },
+        metadataPorTrimestre: metadata,
         kpisGlobales,
         correlacionesTrimestre,
         analisisDificultad,
@@ -2074,12 +2119,12 @@ const DashboardAcademico = () => {
             /* Con UN solo momento cargado, «1 momentos del curso» además de
                estar mal escrito es una respuesta tonta: se dice cuál es. El
                plural solo aparece cuando de verdad hay varios. */
-            comparando: VISTAS_COMPARATIVAS.includes(vistaActual)
+            comparando: esComparativa
               ? (vistaActual === 'estadisticas'
                   ? `${selecciones.length} ${selecciones.length === 1 ? t('ctxSeleccion') : t('ctxSelecciones')}`
-                  : (momentosDisponibles.length === 1
-                      ? rotularMomento(momentosDisponibles[0])
-                      : `${momentosDisponibles.length} ${t('ctxMomentos')}`))
+                  : (momentosComparados.length === 1
+                      ? rotularMomento(momentosComparados[0])
+                      : `${momentosComparados.length} ${t('ctxMomentos')}`))
               : null
           }
         }}
@@ -2095,9 +2140,9 @@ const DashboardAcademico = () => {
           {trimestreSeleccionado && (
             <span className="text-gray-400 font-normal">
               {' · '}
-              {VISTAS_COMPARATIVAS.includes(vistaActual)
-                ? (momentosDisponibles.length === 1
-                    ? rotularMomento(momentosDisponibles[0])
+              {esComparativa
+                ? (momentosComparados.length === 1
+                    ? rotularMomento(momentosComparados[0])
                     : t('ctxVariosMomentos'))
                 : rotuloDeLaVista}
             </span>
@@ -2497,30 +2542,31 @@ const DashboardAcademico = () => {
       {/* VISTA: EVOLUCIÓN */}
       {vistaActual === 'evolucion' && (
         <VistaEvolucion
-          asignaturasTransversal={asignaturasTransversal}
+          agrupacionesCompletas={agrupacionesCompletas}
           datosCompletos={datosCompletos}
           entreCursos={entreCursos}
-          filtroTendenciaMedia={filtroTendenciaMedia}
-          filtroTendenciaSuspensos={filtroTendenciaSuspensos}
+          filtros={filtrosNiveles}
           getTrendInfo={getTrendInfo}
           hayVariosCursos={hayVariosCursos}
-          idioma={idioma}
+          medida={medidaEvolucion}
+          metadata={metadata}
           modoEtapa={modoEtapa}
           nivelesDisponibles={nivelesDisponibles}
           nivelesSinGlobalEtapa={nivelesSinGlobalEtapa}
+          pestana={pestanaEvolucion}
           renderOpcionesAsignaturas={renderOpcionesAsignaturas}
           rotuloDeMomento={rotuloDeMomento}
-          rotuloTrimestre={rotuloTrimestre}
           seleccionesEvolucion={seleccionesEvolucion}
-          setAsignaturasTransversal={setAsignaturasTransversal}
           setEntreCursos={setEntreCursos}
-          setFiltroTendenciaMedia={setFiltroTendenciaMedia}
-          setFiltroTendenciaSuspensos={setFiltroTendenciaSuspensos}
+          setFiltros={setFiltrosNiveles}
+          setMedida={setMedidaEvolucion}
+          setPestana={setPestanaEvolucion}
           setSeleccionesEvolucion={setSeleccionesEvolucion}
           t={t}
           todasLasAsignaturas={todasLasAsignaturas}
           trimestreSeleccionado={trimestreSeleccionado}
           trimestresDisponibles={trimestresDisponibles}
+          umbrales={umbrales}
         />
       )}
 
@@ -2570,6 +2616,17 @@ const DashboardAcademico = () => {
       </footer>
       </MainLayout>
 
+      <DepartamentosModal
+        informes={informesDepartamentos}
+        onVer={(i) => setVistaPrevia({ url: i.url, nombre: i.archivo, paginas: i.paginas, deLaLista: true })}
+        onDescargar={(i) => bajar(i.url, i.archivo)}
+        onClose={() => {
+          (informesDepartamentos || []).forEach((i) => URL.revokeObjectURL(i.url));
+          setInformesDepartamentos(null);
+        }}
+        t={t}
+      />
+
       {/* Modal de configuración de informe */}
       <PreviewModal
         isOpen={!!vistaPrevia}
@@ -2578,17 +2635,13 @@ const DashboardAcademico = () => {
         paginas={vistaPrevia?.paginas}
         t={t}
         onClose={() => {
-          if (vistaPrevia?.url) URL.revokeObjectURL(vistaPrevia.url);
+          /* El de un departamento sigue en la lista de detrás: su copia se
+             suelta al cerrar la lista, no aquí. */
+          if (vistaPrevia?.url && !vistaPrevia.deLaLista) URL.revokeObjectURL(vistaPrevia.url);
           setVistaPrevia(null);
         }}
         onDownload={() => {
-          if (!vistaPrevia) return;
-          const a = document.createElement('a');
-          a.href = vistaPrevia.url;
-          a.download = vistaPrevia.nombre;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
+          if (vistaPrevia) bajar(vistaPrevia.url, vistaPrevia.nombre);
         }}
       />
 
@@ -2597,7 +2650,14 @@ const DashboardAcademico = () => {
         onClose={() => setMostrarModalInforme(false)}
         config={configInforme}
         onConfigChange={setConfigInforme}
-        onGeneratePDF={handleGenerarInformePDF}
+        onGeneratePDF={(configInforme.tipo || 'completo') === 'completo' ? handleGenerarInformePDF : handleInformeCorto}
+        evaluaciones={momentosDisponibles}
+        evaluacionActual={momentoActual}
+        onEvaluacionChange={cambiarMomento}
+        rotularMomento={rotularMomento}
+        ficheros={ficherosDelMomento.map(rotuloTrimestre)}
+        variasEtapas={ficherosDelMomento.length > 1}
+        sinDepartamento={sinDepartamento}
         isGenerating={generandoInforme}
         progressMessage={progresoInforme}
         agrupacionesDisponibles={agrupacionesDisponiblesPDF}

@@ -174,6 +174,7 @@ export const PDFChartRenderer = forwardRef(({
               />
               <Tooltip content={<CustomTooltipDispersion />} />
               <Scatter
+                isAnimationActive={false}
                 data={datosDispersion}
                 shape={(props) => {
                   const { cx, cy, payload } = props;
@@ -312,6 +313,7 @@ export const PDFChartRenderer = forwardRef(({
               <Legend />
               {nivelesCorrelaciones?.map((nivel, idx) => (
                 <Line
+                  isAnimationActive={false}
                   key={nivel}
                   type="monotone"
                   dataKey={nivel}
@@ -375,6 +377,7 @@ export const PDFChartRenderer = forwardRef(({
                 <Legend wrapperStyle={{ paddingTop: '10px' }} />
                 {grupo.asignaturas.map((asig, idx) => (
                   <Line
+                    isAnimationActive={false}
                     key={asig}
                     type="monotone"
                     dataKey={asig}
@@ -438,6 +441,7 @@ export const PDFChartRenderer = forwardRef(({
               <Legend wrapperStyle={{ paddingTop: '10px' }} />
               {datosEvolucionNotas.niveles?.map((nivel, idx) => (
                 <Line
+                  isAnimationActive={false}
                   key={nivel}
                   type="monotone"
                   dataKey={nivel}
@@ -507,6 +511,7 @@ export const PDFChartRenderer = forwardRef(({
                 <ReferenceLine x={5} stroke="#dc2626" strokeDasharray="5 5" strokeWidth={2} />
                 {item.niveles.map((nivel, idx) => (
                   <Line
+                    isAnimationActive={false}
                     key={nivel}
                     type="monotone"
                     dataKey={nivel}

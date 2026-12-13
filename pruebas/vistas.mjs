@@ -232,6 +232,36 @@ console.log('\n2. La vista de familias');
     vacio.length >= 0 && !vacio.includes('undefined'), vacio.slice(0, 120));
 }
 
+console.log('\nEvolución, en dos pestañas');
+{
+  const mod = await compilar('src/components/vistas/VistaEvolucion.jsx', 'evolucion');
+  const { SIN_FILTROS } = await import(pathToFileURL(join(RAIZ, 'src/nucleo/transversal.js')).href);
+  const est = await import(pathToFileURL(join(RAIZ, 'src/nucleo/estadistica.js')).href);
+  const asig = (nivel, asignatura, registros, susp) => fila({ tipo: 'CURSO_ASIG', nivel, asignatura, registros,
+    media: 6, suspendidos: susp, aprobados: 1 - susp });
+  const p = procesarDatos(parseCSV(csv({ trimestre: '1EV', filas: [
+    fila({ tipo: 'GLOBAL', nivel: 'GLOBAL', asignatura: 'Total', registros: 100, media: 7 }),
+    asig('1EEM', 'VIOLÍN', 20, 0.05), asig('2EEM', 'VIOLÍN', 20, 0.2), asig('3EEM', 'VIOLÍN', 20, 0.4),
+    asig('1EEM', 'ARPA', 1, 1), asig('2EEM', 'ARPA', 2, 0)] })));
+  ['es', 'va'].forEach((idioma) => {
+    const tr = (k) => translations[idioma][k];
+    const pintar = (extra) => renderToStaticMarkup(React.createElement(mod.VistaEvolucion, {
+      t: tr, modoEtapa: 'EEM', medida: 'suspendidos', filtros: SIN_FILTROS, umbrales: UMBRALES, pestana: 'niveles',
+      datosCompletos: { [p.trimestre]: p.datos }, trimestresDisponibles: [p.trimestre], trimestreSeleccionado: p.trimestre,
+      todasLasAsignaturas: ['ARPA', 'VIOLÍN'], nivelesSinGlobalEtapa: ['1EEM', '2EEM', '3EEM'],
+      nivelesDisponibles: ['GLOBAL', '1EEM'], seleccionesEvolucion: [{ nivel: 'GLOBAL', asignatura: 'Total' }],
+      getTrendInfo: (tipo, peor) => ({ ...est.aparienciaDeTendencia(tipo, peor), label: tr(est.claveDeTendencia(tipo)), desc: '' }),
+      renderOpcionesAsignaturas: (l) => l.map((x) => React.createElement('option', { key: x }, x)),
+      rotuloDeMomento: (x) => x, ...extra }));
+    const tabla = pintar();
+    comprobar(`${idioma}: la tabla se pinta, sin claves sin traducir`,
+      tabla.includes('VIOLÍN') && !/undefined|evo[A-Z]/.test(tabla), (tabla.match(/.{30}undefined.{30}/) || [])[0]);
+    comprobar(`CANDADO ${idioma}: los suspensos que suben van en rojo, y Arpa sin etiqueta`,
+      /bg-red-100 text-red-700/.test(tabla) && !/bg-green-100 text-green-[67]00/.test(tabla) && tabla.includes(tr('evoPocosDatos')));
+    comprobar(`${idioma}: con una sola evaluación, la otra pestaña lo dice`, pintar({ pestana: 'tiempo' }).replace(/&#x27;/g, '\'').includes(tr('needTwoTrimesters')));
+  });
+}
+
 console.log('\nLa vista detallada de los KPIs');
 {
   /* 13/12/2026: con la fila de teórica troncal ausente, sus cinco tarjetas

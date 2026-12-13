@@ -127,7 +127,9 @@ export const procesarDatos = (parsed) => {
     trimestreBase,
     etapa: etapaDetectada,
     cursoAcademico: cursoAcademico,
-    metadata: parsed.metadata,
+    /* La cohorte viaja con la metadata y no en un mapa propio: así se guarda, se
+       exporta, se importa y se borra con su fichero sin tocar cuatro sitios. */
+    metadata: parsed.cohorte && parsed.cohorte.length ? { ...parsed.metadata, cohorte: parsed.cohorte } : parsed.metadata,
     datos: datosEstructurados,
     correlaciones: parsed.correlaciones,
     agrupaciones: agrupacionesMapa

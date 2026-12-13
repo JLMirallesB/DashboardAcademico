@@ -121,8 +121,10 @@ seccion('2. Solo se comparan momentos comparables');
      antiguo al más nuevo, como las filas. Con uno solo el orden no se mide. */
   comprobar('y los que faltan se enumeran en orden, no en el de carga',
     t.avisos.some((a) => a.includes('23/24, 25/26')), JSON.stringify(t.avisos));
-  comprobar('y la diferencia es contra la primera evaluación del curso elegido',
-    t.filas[0][4] === '-1.00', t.filas[0][4]);
+  /* CANDADO (13/12/2026): la diferencia va en la fila del curso NUEVO. Iba en
+     la del viejo, y «25/26 · +0.42» se leía como una subida habiendo bajado. */
+  comprobar('CANDADO: subir de 6 a 7 es «+1.00», y en la fila del curso nuevo',
+    t.filas[1][4] === '+1.00' && t.filas[0][4] === '', t.filas.map((f) => f[4]).join('|'));
 
   /* CANDADO de la decisión: `vacio` se decide por FILAS COMPARABLES, no por
      cursos cargados. Aquí hay DOS cursos de elemental cargados —y uno de ellos
@@ -197,12 +199,13 @@ seccion('5. Cero y «no hay dato» tampoco son lo mismo aquí');
      la referencia. Los porcentajes se separan para que las tres columnas se
      midan de verdad y no solo la primera. */
   const t = tabla([
+    centro({ curso: '23/24', media: 7.0, aprobados: 0.9, suspendidos: 0.1 }),
     centro({ curso: '24/25', media: 0, aprobados: 0.82, suspendidos: 0.18 }),
-    centro({ curso: '25/26', media: null, aprobados: 0.9, suspendidos: 0.1 }),
+    centro({ curso: '25/26', media: null, aprobados: 0.82, suspendidos: 0.18 }),
     centro({ curso: '26/27', media: 7.0, aprobados: 0.9, suspendidos: 0.1 })
   ], { trimestreSeleccionado: '1EV-2627-EEM' });
 
-  const cero = t.filas[0], sinNota = t.filas[1], ref = t.filas[2];
+  const ref = t.filas[0], cero = t.filas[1], sinNota = t.filas[2];
 
   comprobar('CANDADO: el curso sin nota dice «—» en el valor Y en la diferencia',
     sinNota[1] === SIN_DATO && sinNota[4] === SIN_DATO, sinNota.join('|'));
@@ -215,7 +218,7 @@ seccion('5. Cero y «no hay dato» tampoco son lo mismo aquí');
     sinNota[5] === '+0.0%', sinNota[5]);
   /* La fila de referencia no se mide contra sí misma: «+0,00» ahí es una
      medición que nadie ha hecho, y «—» sería falso porque dato hay. */
-  comprobar('CANDADO: la fila de referencia no dice «+0.00» ni «—»: no compara',
+  comprobar('CANDADO: el primer curso no dice «+0.00» ni «—»: no compara',
     ref[1] === '7.00' && ref[4] === '' && ref[5] === '' && ref[6] === '',
     ref.join('|'));
 
@@ -235,7 +238,7 @@ seccion('5. Cero y «no hay dato» tampoco son lo mismo aquí');
     centro({ curso: '26/27', media: 7.0, rotuloTotal: 'TOTAL' })
   ], { trimestreSeleccionado: '1EV-2627-EEM' });
   comprobar('CANDADO: la fila del centro se encuentra aunque venga escrita «TOTAL»',
-    mayus.filas[1][1] === '7.00' && mayus.filas[0][4] === '-0.50',
+    mayus.filas[1][1] === '7.00' && mayus.filas[1][4] === '+0.50',
     JSON.stringify(mayus.filas));
 }
 
