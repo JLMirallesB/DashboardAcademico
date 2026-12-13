@@ -1,4 +1,5 @@
 import React from 'react';
+import { nota, porcentaje, entero } from '../../nucleo/informe.js';
 
 /**
  * Componente KPIDetalle - Vista detallada de Especialidades vs No Especialidades
@@ -6,6 +7,8 @@ import React from 'react';
  * En EPM muestra 3 columnas: Teórica Troncal, Especialidades, No Especialidades
  * En EEM muestra 2 columnas: Especialidades, No Especialidades
  * En TODOS muestra comparativa de Especialidades EEM vs EPM
+ * Lo que no hay se pinta como «—», nunca como cero: los formatos son los del
+ * informe, que es donde está probado.
  */
 const KPIDetalle = ({ kpis, t, modoEtapa }) => {
   if (!kpis) return null;
@@ -55,7 +58,7 @@ const KPIDetalle = ({ kpis, t, modoEtapa }) => {
           </svg>
           <span className="text-xs font-medium text-gray-600 uppercase tracking-wide">{t('avgGrade') || 'Nota Media'}</span>
         </div>
-        <div className="text-3xl font-bold text-gray-900">{(grupo.notaMedia || 0).toFixed(2)}</div>
+        <div className="text-3xl font-bold text-gray-900">{nota(grupo.notaMedia)}</div>
         <div className="mt-3 h-0.5 bg-gray-900"></div>
       </div>
 
@@ -67,7 +70,7 @@ const KPIDetalle = ({ kpis, t, modoEtapa }) => {
           </svg>
           <span className="text-xs font-medium text-gray-600 uppercase tracking-wide">{t('kpiStdDev') || 'Desviación Típica'}</span>
         </div>
-        <div className="text-3xl font-bold text-gray-900">{(grupo.desviacion || 0).toFixed(2)}</div>
+        <div className="text-3xl font-bold text-gray-900">{nota(grupo.desviacion)}</div>
         <div className="mt-3 h-0.5 bg-gray-400"></div>
       </div>
 
@@ -79,7 +82,7 @@ const KPIDetalle = ({ kpis, t, modoEtapa }) => {
           </svg>
           <span className="text-xs font-medium text-gray-600 uppercase tracking-wide">{t('kpiMode') || 'Moda'}</span>
         </div>
-        <div className="text-3xl font-bold text-gray-900">{(grupo.moda || 0).toFixed(0)}</div>
+        <div className="text-3xl font-bold text-gray-900">{entero(grupo.moda)}</div>
         <div className="mt-3 h-0.5 bg-gray-400"></div>
       </div>
 
@@ -91,7 +94,7 @@ const KPIDetalle = ({ kpis, t, modoEtapa }) => {
           </svg>
           <span className="text-xs font-medium text-gray-600 uppercase tracking-wide">{t('passed') || '% Aprobados'}</span>
         </div>
-        <div className="text-3xl font-bold text-gray-900">{(grupo.aprobados || 0).toFixed(1)}%</div>
+        <div className="text-3xl font-bold text-gray-900">{porcentaje(grupo.aprobados)}</div>
         <div className="mt-3 h-0.5 bg-emerald-500"></div>
       </div>
 
@@ -103,7 +106,7 @@ const KPIDetalle = ({ kpis, t, modoEtapa }) => {
           </svg>
           <span className="text-xs font-medium text-gray-600 uppercase tracking-wide">{t('failed') || '% Suspendidos'}</span>
         </div>
-        <div className="text-3xl font-bold text-gray-900">{(grupo.suspendidos || 0).toFixed(1)}%</div>
+        <div className="text-3xl font-bold text-gray-900">{porcentaje(grupo.suspendidos)}</div>
         <div className="mt-3 h-0.5 bg-gray-400"></div>
       </div>
     </div>
@@ -150,35 +153,35 @@ const KPIDetalleComparativo = ({ kpis, t }) => {
       label: t('avgGrade') || 'Nota Media',
       valorEEM: kpisEEM?.notaMediaEspecialidades,
       valorEPM: kpisEPM?.notaMediaEspecialidades,
-      formato: (val) => (val || 0).toFixed(2)
+      formato: nota
     },
     {
       key: 'desviacion',
       label: t('kpiStdDev') || 'Desviación',
       valorEEM: kpisEEM?.desviacionEspecialidades,
       valorEPM: kpisEPM?.desviacionEspecialidades,
-      formato: (val) => (val || 0).toFixed(2)
+      formato: nota
     },
     {
       key: 'moda',
       label: t('kpiMode') || 'Moda',
       valorEEM: kpisEEM?.modaEspecialidades,
       valorEPM: kpisEPM?.modaEspecialidades,
-      formato: (val) => (val || 0).toFixed(0)
+      formato: entero
     },
     {
       key: 'aprobados',
       label: t('passed') || '% Aprobados',
       valorEEM: kpisEEM?.aprobadosEspecialidades,
       valorEPM: kpisEPM?.aprobadosEspecialidades,
-      formato: (val) => `${(val || 0).toFixed(1)}%`
+      formato: porcentaje
     },
     {
       key: 'suspendidos',
       label: t('failed') || '% Suspendidos',
       valorEEM: kpisEEM?.suspendidosEspecialidades,
       valorEPM: kpisEPM?.suspendidosEspecialidades,
-      formato: (val) => `${(val || 0).toFixed(1)}%`
+      formato: porcentaje
     }
   ];
 
