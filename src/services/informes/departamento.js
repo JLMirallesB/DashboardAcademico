@@ -61,7 +61,7 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
   L.texto(t('depMirar'), M, y + 2, { tam: 12, negrita: true, color: TINTA.negro });
   y += 8;
   const nEtapa = (n) => cursoConBarra((etapas.find((e) => n.endsWith(e.etapa)) || {}).cursoAntes);
-  if (!r.mirar.length) L.texto(t('depNadaQueMirar'), M, y, { tam: 10 });
+  if (!r.mirar.length) { L.texto(t('depNadaQueMirar'), M, y, { tam: 10 }); y += 6; }
   /* Las que caben en esta primera página, que es la que se lee: el resto está
      en la tabla de la siguiente, en rojo. */
   const caben = Math.max(3, Math.floor((alto - PIE - 12 - y) / 6));
