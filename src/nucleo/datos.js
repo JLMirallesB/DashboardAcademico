@@ -122,14 +122,24 @@ export const procesarDatos = (parsed) => {
     });
   }
 
+  /* Quien no ha podido ser evaluado no tiene nota que contar, pero está
+     matriculado: «Alumnos por curso» sale de los registros de especialidad y sin
+     esto diría que hay menos gente. */
+  (parsed.sinEvaluar || []).filter((f) => f.Especialidad === 'S').forEach((f) => {
+    const s = (((datosEstructurados[f.Nivel] || {})['Total Especialidad']) || {}).stats;
+    if (s) s.matriculas = (s.matriculas ?? s.registros) + f.Notas;
+  });
+
   return {
     trimestre: trimestreCompleto,
     trimestreBase,
     etapa: etapaDetectada,
     cursoAcademico: cursoAcademico,
-    /* La cohorte viaja con la metadata y no en un mapa propio: así se guarda, se
+    /* La cohorte y lo no evaluado viajan con la metadata y no en un mapa propio: así se guarda, se
        exporta, se importa y se borra con su fichero sin tocar cuatro sitios. */
-    metadata: parsed.cohorte && parsed.cohorte.length ? { ...parsed.metadata, cohorte: parsed.cohorte } : parsed.metadata,
+    metadata: { ...parsed.metadata,
+      ...(parsed.cohorte && parsed.cohorte.length ? { cohorte: parsed.cohorte } : {}),
+      ...(parsed.sinEvaluar && parsed.sinEvaluar.length ? { sinEvaluar: parsed.sinEvaluar } : {}) },
     datos: datosEstructurados,
     correlaciones: parsed.correlaciones,
     agrupaciones: agrupacionesMapa

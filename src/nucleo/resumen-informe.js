@@ -86,6 +86,15 @@ export const calificaciones = (distribucion) => {
     });
 };
 
+/** Cuántas notas quedan fuera de las cifras porque a ese alumno no se le ha
+ *  podido evaluar. Las trae contadas el fichero (`#SIN_EVALUAR`). */
+export const notasSinEvaluar = ({ metadata = {}, trimestres = [], incluye = () => true }) =>
+  trimestres.flatMap((x) => (metadata[x] || {}).sinEvaluar || [])
+    .filter((f) => incluye(f.Asignatura)).reduce((s, f) => s + (f.Notas || 0), 0);
+
+/** La frase que lo dice, o cadena vacía si no hay ninguna. */
+export const fraseSinEvaluar = (n, t) => (!n ? '' : t(n === 1 ? 'sinEvaluar1' : 'sinEvaluarN').replace('{n}', n));
+
 /** Qué ha cambiado, asignatura a asignatura y curso a curso, respecto al año
  *  pasado. Solo donde hay notas suficientes los DOS años.
  *
@@ -116,6 +125,12 @@ export const cambiosEntreCursos = ({ ahora, antes, incluye = () => true, minimo 
   filas.sort((x, y) => Math.abs(y.suspensosDeMas) - Math.abs(x.suspensosDeMas)
     || Math.abs(y.difNota || 0) - Math.abs(x.difNota || 0) || x.asignatura.localeCompare(y.asignatura, 'es'));
   return { filas, sinComparar };
+};
+
+/** Una por especialidad cursada, con las de quien no ha podido ser evaluado. */
+const matriculasDe = (datosNivel) => {
+  const s = (((datosNivel || {})['Total Especialidad']) || {}).stats || {};
+  return s.matriculas ?? s.registros ?? 0;
 };
 
 /** Lo que enseña el informe del claustro de una etapa. No lleva asignaturas
@@ -155,8 +170,8 @@ export const resumenDeEtapa = ({ datosCompletos, trimestres, trimestre, agrupaci
       nivel,
       /* Una matrícula de especialidad por alumno: el «Total» a secas cuenta
          notas de todas las asignaturas. */
-      alumnos: (cifrasDe(ahora[nivel], 'Total Especialidad') || {}).registros || 0,
-      alumnosAntes: antes ? ((cifrasDe(antes[nivel], 'Total Especialidad') || {}).registros || 0) : null,
+      alumnos: matriculasDe(ahora[nivel]),
+      alumnosAntes: antes ? matriculasDe(antes[nivel]) : null,
       ...par((d) => cifrasDe(d[nivel], 'Total'))
     }))
   };

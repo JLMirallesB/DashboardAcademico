@@ -10,7 +10,7 @@
 import { crearLienzo, TINTA, COLORES_LINEA, cursoConBarra, fNota, fPct, fEntero, cambio } from './lienzo.js';
 import { TEMA } from './tema.js';
 import { cohorteDe, nivelAnterior, sumarCohorte } from '../../nucleo/cohorte.js';
-import { resumenDeEtapa, calificaciones } from '../../nucleo/resumen-informe.js';
+import { resumenDeEtapa, calificaciones, fraseSinEvaluar, notasSinEvaluar } from '../../nucleo/resumen-informe.js';
 import { parseTrimestre, ordenDeEvaluacion } from '../../nucleo/texto.js';
 import { paresDe, porNiveles, paresMasFuertes } from '../../nucleo/correlaciones.js';
 import { abreviarAsignatura } from '../../utils/formatters.js';
@@ -66,6 +66,8 @@ export const informeClaustro = ({ datosCompletos, trimestresDelMomento, trimestr
       if (n.alumnosAntes !== null) L.texto(`${cAntes}: ${n.alumnosAntes}`, x + wn / 2, 149, { tam: 12, color: TINTA.suave, align: 'center' });
     });
     L.texto(t('claAlumnosNota'), M, 166, { tam: 11, color: TINTA.suave });
+    const fuera = fraseSinEvaluar(notasSinEvaluar({ metadata, trimestres: [trimestre] }), t);
+    if (fuera) L.texto(fuera, M, 173, { tam: 11, color: TINTA.suave });
 
     /* 2 — Distribución y calificaciones. */
     pagina(etapa, t('claDistribucion'));
