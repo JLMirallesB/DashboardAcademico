@@ -692,6 +692,18 @@ seccion('Ningún nombre interno en el papel (13/12/2026)');
     comprobar(`CANDADO ${idioma}: ni casillas de color`, fondos(con) > 0 && fondos(sin) < fondos(con), fondos(con) + ' → ' + fondos(sin));
     const cifras = (x) => (x.match(/\d+\.\d+ · \d+\.\d%/g) || []).sort().join('|');
     comprobar(`CANDADO ${idioma}: y las cifras de la tabla son las mismas`, cifras(tsin).length > 0 && cifras(tsin) === cifras(tcon), '');
+    /* Los grupos de una o dos personas, con su media o sin ella. */
+    const D1 = structuredClone(M3.datosCompletos), una = D1['1EV-2627-EEM']['1EEM']['Lenguaje Musical'].stats;
+    una.registros = 1; una.notaMedia = 9.87;
+    const dep1 = (mas) => textoDelPDF(informeDepartamentoPDF({ ...c, datosCompletos: D1, clave: 'voz', umbrales: UMBRALES, ...mas }).pdf);
+    const aviso = tr('depReservadasDesc').slice(12, 45);
+    comprobar(`CANDADO ${idioma}: la media de un grupo de uno sale, y con la casilla quitada no`,
+      dep1({}).includes('9.87') && !dep1({}).includes(aviso) && !dep1({ gruposPequenos: false }).includes('9.87') && dep1({ gruposPequenos: false }).includes(aviso), '');
+    let comp = {};
+    for (const gruposPequenos of [true, false]) await generarInformePDF({ trimestreSeleccionado: '1EV-2627-EEM', datosCompletos: D1, trimestresDisponibles: ['1EV-2627-EEM'],
+      configInforme: { incluirTablaNiveles: true, gruposPequenos, modoEtapa: 'EEM', ...Object.fromEntries(Object.keys(TODAS_LAS_SECCIONES).filter((k) => /^incluir/.test(k) && k !== 'incluirTablaNiveles').map((k) => [k, false])) },
+      umbrales: UMBRALES, t: tr, onError: (e) => { throw e; }, guardar: (p) => { comp[gruposPequenos] = textoDelPDF(p); } });
+    comprobar(`CANDADO ${idioma}: y en la tabla del completo, igual`, comp.true.includes('9.87') && !comp.false.includes('9.87'), '');
     comprobar(`${idioma}: limpio también`, !sospechosas(tsin).length && sin.paginas === con.paginas, sospechosas(tsin).join(' · '));
     comprobar(`${idioma}: y el del departamento es solo suyo`, !/Viol[ií]n/.test(textoDelPDF(dep.pdf)) && /Lenguaje Musical/.test(textoDelPDF(dep.pdf)));
   }

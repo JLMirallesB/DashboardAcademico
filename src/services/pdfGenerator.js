@@ -7,7 +7,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { esAgregado, normalizar as normalizarNucleo, parseTrimestre, normalizarCurso } from '../nucleo/texto.js';
-import { detectarEtapa, sentidoDeTendencia } from '../nucleo/estadistica.js';
+import { detectarEtapa, sentidoDeTendencia, MINIMO_TENDENCIA } from '../nucleo/estadistica.js';
 import { tablaRecuento, tablaCambios } from '../nucleo/informe-alertas.js';
 import { tablaFamilias } from '../nucleo/informe-familias.js';
 import { tablaSelecciones } from '../nucleo/informe-selecciones.js';
@@ -17,7 +17,7 @@ import { tablaSenales, notaMetodologica } from '../nucleo/informe-senales.js';
 import { nota, porcentaje, entero, texto, diferencia, conSigno, anchosQueCaben,
          porAsignaturaAgregada, filasComparativaKPI } from '../nucleo/informe.js';
 import { filasTransversales, valoracionDeCelda } from '../nucleo/transversal.js';
-import { cambiosEntreCursos, trimestreAnterior, nivelesDe, esReservado, fraseSinEvaluar, notasSinEvaluar } from '../nucleo/resumen-informe.js';
+import { cambiosEntreCursos, trimestreAnterior, nivelesDe, esReservado, MAXIMO_RESERVADO, fraseSinEvaluar, notasSinEvaluar } from '../nucleo/resumen-informe.js';
 import { cohorteDe, nivelAnterior } from '../nucleo/cohorte.js';
 import { cambio, cursoConBarra, imprimible } from './informes/lienzo.js';
 import { formatearNombreTrimestre, rotularMomento } from '../utils/formatters.js';
@@ -1508,14 +1508,15 @@ export const generarInformePDF = async ({
       niveles.forEach((_, i) => { anchos[i + 1] = { cellWidth: ancho, halign: 'center' }; });
       pintarSeccion({
         titulo: (t('infTablaNiveles') || 'Cada asignatura, curso a curso') + (ficheros.length > 1 ? ` — ${parseTrimestre(fichero).etapa}` : ''),
-        subtitulo: (t('depAsignaturasDesc') || '').replace('{n}', 5).replace('{max}', 2),
+        subtitulo: [t('depAsignaturasDesc'), t('depColoresDesc').replace('{n}', MINIMO_TENDENCIA),
+          configInforme.gruposPequenos === false && t('depReservadasDesc').replace('{max}', MAXIMO_RESERVADO)].filter(Boolean).join(' '),
         tam: 7.5, relleno: 1.3, anchos,
         contenido: {
           vacio: !filas.length,
           cabecera: [t('subject') || 'Asignatura', ...niveles],
-          filas: filas.map((f) => [f.asignatura, ...f.celdas.map((c) => (!c ? '' : esReservado(c)
+          filas: filas.map((f) => [f.asignatura, ...f.celdas.map((c) => (!c ? '' : configInforme.gruposPequenos === false && esReservado(c)
             ? `${c.registros} ${t(c.registros === 1 ? 'evoNota1' : 'evoNotas')}`
-            : `${nota(c.notaMedia)} · ${porcentaje(c.suspendidos)}\n${c.registros} ${t('evoNotas')}`))]),
+            : `${nota(c.notaMedia)} · ${porcentaje(c.suspendidos)}\n${c.registros} ${t(c.registros === 1 ? 'evoNota1' : 'evoNotas')}`))]),
           avisos: []
         },
         alPintar: (d) => {

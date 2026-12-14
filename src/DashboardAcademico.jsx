@@ -165,6 +165,8 @@ const DashboardAcademico = () => {
     tipo: 'completo',
     /* Solo para los departamentos: quitar los avisos y los fondos de color. */
     sinValoraciones: false,
+    /* La media de los grupos de una o dos personas. */
+    gruposPequenos: true,
     incluirDatosAsignaturas: true,
     incluirDificultad: true,
     /* Las secciones que antes no salían del navegador, y el índice. Todas
@@ -1469,7 +1471,7 @@ const DashboardAcademico = () => {
         setVistaPrevia({ url: pdf.output('bloburl').toString(), nombre, paginas });
       } else {
         setInformesDepartamentos(DEPARTAMENTOS.map(({ clave }) => {
-          const r = informeDepartamentoPDF({ ...comun, clave, umbrales, valoraciones: !configInforme.sinValoraciones });
+          const r = informeDepartamentoPDF({ ...comun, clave, umbrales, valoraciones: !configInforme.sinValoraciones, gruposPequenos: configInforme.gruposPequenos });
           return r && { clave, nombre: t('dep_' + clave), url: r.pdf.output('bloburl').toString(), archivo: r.nombre, paginas: r.paginas };
         }).filter(Boolean));
       }
@@ -1478,7 +1480,7 @@ const DashboardAcademico = () => {
       console.error('[PDF] Error:', error);
       alert(`${t('errorGeneratingPDF')}: ${error.message}`);
     }
-  }, [datosCompletos, ficherosDelMomento, trimestresDisponibles, metadata, configInforme.nombreCentro, configInforme.tipo, configInforme.sinValoraciones, agrupacionesCompletas,
+  }, [datosCompletos, ficherosDelMomento, trimestresDisponibles, metadata, configInforme.nombreCentro, configInforme.tipo, configInforme.sinValoraciones, configInforme.gruposPequenos, agrupacionesCompletas,
       correlacionesCompletas, umbrales, idioma, t]);
 
   const bajar = (url, nombre) => {
