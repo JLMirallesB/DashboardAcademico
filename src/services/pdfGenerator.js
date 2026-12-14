@@ -17,7 +17,7 @@ import { tablaSenales, notaMetodologica } from '../nucleo/informe-senales.js';
 import { nota, porcentaje, entero, texto, diferencia, conSigno, anchosQueCaben,
          porAsignaturaAgregada, filasComparativaKPI } from '../nucleo/informe.js';
 import { filasTransversales, valoracionDeCelda } from '../nucleo/transversal.js';
-import { cambiosEntreCursos, trimestreAnterior, nivelesDe, esReservado } from '../nucleo/resumen-informe.js';
+import { cambiosEntreCursos, trimestreAnterior, nivelesDe, esReservado, fraseSinEvaluar, notasSinEvaluar } from '../nucleo/resumen-informe.js';
 import { cohorteDe, nivelAnterior } from '../nucleo/cohorte.js';
 import { cambio, cursoConBarra, imprimible } from './informes/lienzo.js';
 import { formatearNombreTrimestre, rotularMomento } from '../utils/formatters.js';
@@ -648,6 +648,7 @@ export const generarInformePDF = async ({
           modoEtapa: modoEtapaConfig,
           filtroAgrupaciones: configInforme.filtroAgrupaciones,
           generadoEn: generadoEn || new Date(),
+          sinEvaluar: fraseSinEvaluar(notasSinEvaluar({ metadata: metadataPorTrimestre, trimestres: ficheros, incluye: perteneceAGruposFiltrados }), t),
           rotulos: rotulosFicha
         }),
         anchos: { 0: { cellWidth: 95, fontStyle: 'bold' }, 1: { cellWidth: 172 } }

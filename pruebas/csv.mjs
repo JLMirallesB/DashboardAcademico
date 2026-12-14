@@ -6,6 +6,7 @@
  * error, da un número plausible. Por eso aquí se comprueban sobre todo las
  * conversiones, que es donde se pierde el dato sin ruido.
  */
+import { notasSinEvaluar } from '../src/nucleo/resumen-informe.js';
 import { parseCSV, parseNumero, escalaDePorcentajes } from '../src/nucleo/csv.js';
 import { procesarDatos } from '../src/nucleo/datos.js';
 import { csv, fila, elemental, profesional } from './fixtures.mjs';
@@ -178,6 +179,21 @@ seccion('8. Los números con separador de millar (fallo 11)');
   comprobar('y entra bien desde el fichero',
     p.datos.GLOBAL.Total.stats.registros === 1050,
     String(p.datos.GLOBAL.Total.stats.registros));
+}
+
+seccion('9. Las notas sin evaluar, y las secciones que no conocemos');
+{
+  const base = csv({ filas: [fila({ tipo: 'GLOBAL', nivel: 'GLOBAL', asignatura: 'Total', registros: 10 })] });
+  const p = cargar(base + '\n#SIN_EVALUAR\nNivel;Asignatura;Notas\n1EEM;CORO;3\n2EEM;PIANO;1\n\n#ALGO_NUEVO\nNivel;Asignatura;Notas\n1EEM;CORO;99\n');
+  const n = (incluye) => notasSinEvaluar({ metadata: { x: p.metadata }, trimestres: ['x'], incluye });
+  comprobar('CANDADO: se cuentan, y lo de una sección desconocida no se cuela', n() === 4, String(n()));
+  const q = cargar(csv({ filas: [fila({ tipo: 'GLOBAL', nivel: 'GLOBAL', asignatura: 'Total', registros: 10 }),
+    fila({ tipo: 'CURSO_ESP', nivel: '1EEM', asignatura: 'Total Especialidad', registros: 8 })] })
+    + '\n#SIN_EVALUAR\nNivel;Asignatura;Notas;Especialidad\n1EEM;CORO;2;N\n1EEM;PIANO;1;S\n1EEM;OBOE;1;S\n');
+  const te = q.datos['1EEM']['Total Especialidad'].stats;
+  comprobar('CANDADO: no cuentan como notas pero sí como alumnado', te.registros === 8 && te.matriculas === 10, JSON.stringify(te));
+  comprobar('y se pueden pedir solo las de un departamento', n((a) => a === 'PIANO') === 1);
+  comprobar('un fichero de los de siempre no dice nada', !('sinEvaluar' in cargar(base).metadata));
 }
 
 terminar('el CSV se lee, se convierte y se estructura.');

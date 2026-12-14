@@ -644,6 +644,8 @@ seccion('Ningún nombre interno en el papel (13/12/2026)');
   const sospechosas = (x) => Array.from(new Set((x.match(/\b[a-z]{2,}[A-Z_]\w+|undefined|\bNaN\b|!'/g) || [])));
   for (const idioma of ['es', 'va']) {
     const tr = (k) => translations[idioma][k];
+    const noEvaluadas = [{ Nivel: '1EEM', Asignatura: 'Lenguaje Musical', Notas: 2 }, { Nivel: '1EEM', Asignatura: 'Violín', Notas: 1 }];
+    const frase = (n) => tr(n === 1 ? 'sinEvaluar1' : 'sinEvaluarN').replace('{n}', n).slice(0, 30);
     for (const modoEtapa of ['EEM', 'TODOS']) {
       let pdf = null, error = null;
       const trimestre = '1EV-2627-EEM';
@@ -664,7 +666,7 @@ seccion('Ningún nombre interno en el papel (13/12/2026)');
     const fc = (Tipo, Nivel, Asignatura, Mismos, n) => ({ Tipo, Nivel, Asignatura, Mismos, CursoAnterior: '2025-2026', Repiten: 1, SinPareja: 2,
       ...(n ? { MediaAntes: 7, MediaAhora: 6.1, SuspensosAntes: 1, SuspensosAhora: n, Dejan: n, Recuperan: 1 }
         : { MediaAntes: null, MediaAhora: null, SuspensosAntes: null, SuspensosAhora: null, Dejan: null, Recuperan: null }) });
-    c.metadata = { '1EV-2627-EEM': { cohorte: [fc('ALUMNOS', '2EEM', '', 20), fc('TOTAL', '2EEM', 'Total', 60, 9), fc('ASIG', '2EEM', 'Lenguaje Musical', 20, 8), fc('ASIG', '2EEM', 'Coro', 2)] } };
+    c.metadata = { '1EV-2627-EEM': { cohorte: [fc('ALUMNOS', '2EEM', '', 20), fc('TOTAL', '2EEM', 'Total', 60, 9), fc('ASIG', '2EEM', 'Lenguaje Musical', 20, 8), fc('ASIG', '2EEM', 'Coro', 2)], sinEvaluar: noEvaluadas } };
     const cla = informeClaustro({ ...c, agrupacionesCompletas: {}, correlacionesCompletas: {} });
     const dep = informeDepartamentoPDF({ ...c, clave: 'voz', umbrales: UMBRALES });
     [['claustro', cla], ['departamento', dep]].forEach(([n, r]) => comprobar(`CANDADO ${idioma}: el de ${n}, limpio`,
@@ -674,6 +676,23 @@ seccion('Ningún nombre interno en el papel (13/12/2026)');
       [td, tc].every((x) => x.includes(tr('cohTitulo'))) && td.includes('40.0%') && tc.includes('15.0%'), '');
     comprobar(`CANDADO ${idioma}: lo reservado se cuenta, y en el claustro no hay asignaturas`,
       td.includes(tr('cohReservadas').replace('{n}', 1)) && !/Lenguaje Musical(?!,)/.test(tc.replace(tr('claNotaTroncal'), '')), '');
+    comprobar(`CANDADO ${idioma}: cada informe cuenta SUS notas sin evaluar`, tc.includes(frase(3)) && td.includes(frase(2)), '');
+
+    /* Sin valoraciones: ni avisos ni fondos, y las mismas cifras. Los umbrales
+       van bajos para que TODO dispare aviso: con unos que no disparan nada,
+       esto pasaría aunque la casilla no hiciera nada. */
+    const duros = { ...UMBRALES, suspensosAlerta: 0, mediaCritica: 10 };
+    const con = informeDepartamentoPDF({ ...c, clave: 'voz', umbrales: duros });
+    const sin = informeDepartamentoPDF({ ...c, clave: 'voz', umbrales: duros, valoraciones: false });
+    const tcon = textoDelPDF(con.pdf), tsin = textoDelPDF(sin.pdf);
+    const fondos = (r) => (r.pdf.output().match(/(^|\n)(1\.|0\.99\d*|0\.8\d*) 0\.\d+ 0\.\d+ rg/g) || []).length;
+    const rotuloMirar = tr('depMirar'), criterio = tr('depCriterio').slice(0, 25);
+    comprobar(`CANDADO ${idioma}: sin valoraciones no hay bloque de avisos`,
+      tcon.includes(rotuloMirar) && tcon.includes(criterio) && !tsin.includes(rotuloMirar) && !tsin.includes(criterio), '');
+    comprobar(`CANDADO ${idioma}: ni casillas de color`, fondos(con) > 0 && fondos(sin) < fondos(con), fondos(con) + ' → ' + fondos(sin));
+    const cifras = (x) => (x.match(/\d+\.\d+ · \d+\.\d%/g) || []).sort().join('|');
+    comprobar(`CANDADO ${idioma}: y las cifras de la tabla son las mismas`, cifras(tsin).length > 0 && cifras(tsin) === cifras(tcon), '');
+    comprobar(`${idioma}: limpio también`, !sospechosas(tsin).length && sin.paginas === con.paginas, sospechosas(tsin).join(' · '));
     comprobar(`${idioma}: y el del departamento es solo suyo`, !/Viol[ií]n/.test(textoDelPDF(dep.pdf)) && /Lenguaje Musical/.test(textoDelPDF(dep.pdf)));
   }
 }

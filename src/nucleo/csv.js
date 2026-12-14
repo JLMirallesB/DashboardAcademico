@@ -5,7 +5,7 @@
  * sitio y con sus rarezas explicadas.
  *
  * El fichero va por secciones marcadas con almohadilla —#METADATA,
- * #ESTADISTICAS, #CORRELACIONES, #AGRUPACIONES, #COHORTE— y el separador (`;` o `,`) se
+ * #ESTADISTICAS, #CORRELACIONES, #AGRUPACIONES, #COHORTE, #SIN_EVALUAR— y el separador (`;` o `,`) se
  * adivina contando cuál abunda en las diez primeras líneas. #UMBRALES se
  * reconoce y se DESCARTA a propósito: los umbrales son del que mira, no del
  * fichero, y venían pisando los que el usuario acababa de ajustar.
@@ -125,13 +125,15 @@ export const parseCSV = (csvText) => {
     estadisticas: [],
     correlaciones: [],
     agrupaciones: [],
-    cohorte: []
+    cohorte: [],
+    sinEvaluar: []
   };
 
   let encabezadosStats = [];
   let encabezadosCorr = [];
   let encabezadosAgrup = [];
   let encabezadosCohorte = [];
+  let encabezadosSinEvaluar = [];
 
   for (let i = 0; i < lineas.length; i++) {
     const linea = lineas[i];
@@ -152,8 +154,16 @@ export const parseCSV = (csvText) => {
     } else if (linea.startsWith('#COHORTE')) {
       seccionActual = 'cohorte';
       continue;
+    } else if (linea.startsWith('#SIN_EVALUAR')) {
+      seccionActual = 'sinEvaluar';
+      continue;
     } else if (linea.startsWith('#UMBRALES')) {
       seccionActual = 'umbrales'; // Ignoramos umbrales del CSV
+      continue;
+    } else if (linea.startsWith('#')) {
+      /* Una sección que no conocemos se salta entera: sin esto, sus filas se
+         leían como si fueran de la anterior. */
+      seccionActual = null;
       continue;
     }
 
@@ -265,6 +275,15 @@ export const parseCSV = (csvText) => {
             : (v === '—' ? null : parseNumero(v, { entero: !/^Media/.test(h) }));
         });
         resultado.cohorte.push(fila);
+      }
+    } else if (seccionActual === 'sinEvaluar') {
+      /* Notas puestas a quien no se ha podido evaluar: ya vienen fuera de todas
+         las cifras, y aquí se dice cuántas son. */
+      if (campos[0] === 'Nivel') { encabezadosSinEvaluar = campos; continue; }
+      if (campos[0] && encabezadosSinEvaluar.length > 0) {
+        const fila = {};
+        encabezadosSinEvaluar.forEach((h, idx) => { fila[h] = h === 'Notas' ? parseNumero(campos[idx] || '', { entero: true }) : campos[idx] || ''; });
+        if (fila.Notas > 0) resultado.sinEvaluar.push(fila);
       }
     }
   }

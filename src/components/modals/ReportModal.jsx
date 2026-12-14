@@ -100,6 +100,13 @@ export const ReportModal = ({
                 )}
               </div>
             )}
+            {tipo === 'departamentos' && (
+              <div className="mt-3">
+                <CheckboxOption checked={!!config.sinValoraciones}
+                  onChange={(e) => updateConfig('sinValoraciones', e.target.checked)} label={t('infSinValoraciones')} />
+                <p className="text-xs text-gray-500 pl-10">{t('infSinValoracionesDesc')}</p>
+              </div>
+            )}
           </div>
 
           {/* Datos del centro */}
