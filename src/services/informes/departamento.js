@@ -1,15 +1,20 @@
 /* El informe de un departamento, para enviárselo
  *
  * Solo lo suyo, las dos etapas juntas, y el centro y el año pasado como
- * referencia. Sin nombres de alumnado, y sin la media de los grupos de una o dos
- * personas: ahí la media es su nota.
+ * referencia. Sin nombres de alumnado, y —con `gruposPequenos: false`— sin la media
+ * de los grupos de una o dos personas, que es su nota.
+ *
+ * Con `valoraciones: false` no se dice qué está bien ni qué hay que mirar: fuera
+ * el bloque de avisos y los fondos de las casillas, y las comparaciones por orden
+ * alfabético en vez de por lo que más empeora. Los colores que solo dicen si algo
+ * sube o baja se quedan.
  */
 
 import { crearLienzo, TINTA, cursoConBarra, fNota, fPct, fEntero, cambio } from './lienzo.js';
 import { TEMA } from './tema.js';
 import { cohorteDe, nivelAnterior } from '../../nucleo/cohorte.js';
 import { departamentoDe, informeDeDepartamento } from '../../nucleo/departamentos.js';
-import { calificaciones, esReservado, MAXIMO_RESERVADO } from '../../nucleo/resumen-informe.js';
+import { calificaciones, esReservado, fraseSinEvaluar, MAXIMO_RESERVADO, notasSinEvaluar } from '../../nucleo/resumen-informe.js';
 import { valoracionDeCelda } from '../../nucleo/transversal.js';
 import { MINIMO_TENDENCIA } from '../../nucleo/estadistica.js';
 import { parseTrimestre } from '../../nucleo/texto.js';
@@ -17,7 +22,7 @@ import { parseTrimestre } from '../../nucleo/texto.js';
 const M = 15;
 const PIE = 14;
 
-export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMomento, trimestresDisponibles, umbrales, metadata = {}, nombreCentro, fecha, t }) => {
+export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMomento, trimestresDisponibles, umbrales, metadata = {}, nombreCentro, fecha, valoraciones = true, gruposPequenos = true, t }) => {
   const r = informeDeDepartamento({ clave, datosCompletos, trimestresDelMomento, trimestresDisponibles, umbrales });
   if (!r) return null;
   const L = crearLienzo('a4');
@@ -35,6 +40,9 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
     L.texto(titulo, M, 21, { tam: 17, negrita: true, color: TINTA.negro });
     if (sub) L.texto(sub, M, 27, { tam: 9, color: TINTA.suave, anchoMax: ancho - 2 * M });
   };
+  /* Por lo que más empeora es una manera de señalar. */
+  const enOrden = (filas) => (valoraciones ? filas : filas.slice().sort((a, b) =>
+    a.asignatura.localeCompare(b.asignatura, 'es') || a.nivel.localeCompare(b.nivel)));
   /* Si no cabe, página nueva con la cabecera puesta. */
   const sitio = (y, hace) => { if (y + hace <= alto - PIE) return y; pdf.addPage(); cabecera(); return 20; };
 
@@ -57,6 +65,7 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
     y += 50;
   });
 
+  if (valoraciones) {
   y = sitio(y, 24);
   L.texto(t('depMirar'), M, y + 2, { tam: 12, negrita: true, color: TINTA.negro });
   y += 8;
@@ -79,21 +88,25 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
   y += 2;
   L.texto(t('depCriterio').replace('{susp}', umbrales.suspensosAlerta).replace('{media}', umbrales.mediaCritica).replace('{n}', MINIMO_TENDENCIA),
     M, y, { tam: 8.5, color: TINTA.suave, anchoMax: ancho - 2 * M });
+  }
+  const fuera = fraseSinEvaluar(notasSinEvaluar({ metadata, trimestres: trimestresDelMomento, incluye: (a) => departamentoDe(a) === clave }), t);
+  if (fuera) L.texto(fuera, M, alto - 11, { tam: 8.5, color: TINTA.suave });
 
   /* ---- 2. Cada asignatura, curso a curso ---- */
-  pagina(t('depAsignaturas'), t('depAsignaturasDesc').replace('{n}', MINIMO_TENDENCIA).replace('{max}', MAXIMO_RESERVADO));
+  pagina(t('depAsignaturas'), [t('depAsignaturasDesc'), valoraciones && t('depColoresDesc').replace('{n}', MINIMO_TENDENCIA),
+    !gruposPequenos && t('depReservadasDesc').replace('{max}', MAXIMO_RESERVADO)].filter(Boolean).join(' '));
   y = 41;
   /* Cuerda y Madera tienen catorce filas o más: un poco más juntas, caben en la
      página en vez de dejar una sola en la siguiente. */
   const muchas = etapas.reduce((n, e) => n + e.asignaturas.length, 0) > 11;
   const celda = (c) => {
     if (!c) return { content: '' };
-    if (esReservado(c)) return { content: `${c.registros} ${t(c.registros === 1 ? 'evoNota1' : 'evoNotas')}`, styles: { textColor: TINTA.gris, fontSize: 7.5 } };
+    if (!gruposPequenos && esReservado(c)) return { content: `${c.registros} ${t(c.registros === 1 ? 'evoNota1' : 'evoNotas')}`, styles: { textColor: TINTA.gris, fontSize: 7.5 } };
     const pocas = { ...c, pocos: c.registros < MINIMO_TENDENCIA };
     const susp = valoracionDeCelda(pocas, 'suspendidos', umbrales), media = valoracionDeCelda(pocas, 'notaMedia', umbrales);
     const mal = susp === 'mal' || media === 'mal', bien = !mal && susp === 'bien' && media === 'bien';
-    return { content: `${fNota(c.notaMedia)} · ${fPct(c.suspendidos)}\n${c.registros} ${t('evoNotas')}`,
-      styles: { textColor: pocas.pocos ? TINTA.suave : TINTA.texto, ...(mal ? { fillColor: TINTA.rojoFondo } : bien ? { fillColor: TINTA.verdeFondo } : {}) } };
+    return { content: `${fNota(c.notaMedia)} · ${fPct(c.suspendidos)}\n${c.registros} ${t(c.registros === 1 ? 'evoNota1' : 'evoNotas')}`,
+      styles: { textColor: pocas.pocos ? TINTA.suave : TINTA.texto, ...(!valoraciones ? {} : mal ? { fillColor: TINTA.rojoFondo } : bien ? { fillColor: TINTA.verdeFondo } : {}) } };
   };
   etapas.forEach((e) => {
     y = sitio(y, 34);
@@ -131,7 +144,7 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
 
   /* ---- 4. Frente al año pasado ---- */
   if (etapas.some((e) => e.cambios.filas.length)) {
-    pagina(t('depFrente'), t('depFrenteDesc').replace('{n}', MINIMO_TENDENCIA));
+    pagina(t('depFrente'), t(valoraciones ? 'depFrenteDesc' : 'depFrenteDescSin').replace('{n}', MINIMO_TENDENCIA));
     y = 41;
     etapas.forEach((e) => {
       if (!e.cambios.filas.length) return;
@@ -142,7 +155,7 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
       for (let i = 2; i < 9; i++) anchos[i] = { halign: 'center' };
       const fin = L.tabla({ y: y + 2, margen: M, tam: 8.5, relleno: 1.5, anchos, alSaltar: cabecera,
         cabecera: [t('subject'), t('level'), `${t('average')} ${cAntes}`, cAhora, t('depCambio'), `${t('fam_colSuspensos')} ${cAntes}`, cAhora, t('depCambio'), t('depDeMas')],
-        filas: e.cambios.filas.map((f) => {
+        filas: enOrden(e.cambios.filas).map((f) => {
           const cn = cambio(f.ahora.notaMedia, f.antes.notaMedia), cs = cambio(f.ahora.suspendidos, f.antes.suspendidos, { pct: true, masEsPeor: true });
           const s = Math.round(f.suspensosDeMas);
           const color = (c) => ({ textColor: (c && c.color) || TINTA.suave, fontStyle: 'bold' });
@@ -168,7 +181,7 @@ export const informeDepartamentoPDF = ({ clave, datosCompletos, trimestresDelMom
     for (let i = 2; i < 9; i++) anchos[i] = { halign: 'center' };
     const fin = L.tabla({ y: 33, margen: M, tam: 8.5, relleno: coh.asignaturas.length > 22 ? 1.1 : 1.6, anchos, alSaltar: cabecera,
       cabecera: [t('subject'), t('cohPaso'), t('cohMismos'), `${t('average')} ${t('cohAntes').toLowerCase()}`, t('cohAhora'), `${t('fam_colSuspensos')} ${t('cohAntes').toLowerCase()}`, t('cohAhora'), t('cohDejan'), t('cohRecuperan')],
-      filas: coh.asignaturas.map((f) => {
+      filas: enOrden(coh.asignaturas).map((f) => {
         const cn = cambio(f.mediaAhora, f.mediaAntes), cs = cambio(f.pctAhora, f.pctAntes, { pct: true, masEsPeor: true });
         const est = (c) => ({ fontStyle: 'bold', textColor: c || TINTA.suave });
         return [f.asignatura, `${nivelAnterior(f.nivel)} a ${f.nivel}`, String(f.mismos), fNota(f.mediaAntes), { content: fNota(f.mediaAhora), styles: est(cn && cn.color) },

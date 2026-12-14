@@ -144,7 +144,7 @@ export const calcularKPIs = (datos, opciones) => {
   Object.keys(datos).filter((n) => n !== 'GLOBAL').forEach((nivel) => {
     const s = statsDe(datos[nivel], 'Total Especialidad');
     if (!s) return;
-    alumnosPorCurso.push({ nivel, etapa: detectarEtapa(nivel), alumnos: s.registros || 0 });
+    alumnosPorCurso.push({ nivel, etapa: detectarEtapa(nivel), alumnos: s.matriculas ?? s.registros ?? 0 });
   });
 
   alumnosPorCurso.sort((a, b) => {

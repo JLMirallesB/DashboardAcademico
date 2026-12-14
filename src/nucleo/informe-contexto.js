@@ -139,6 +139,7 @@ const fechaLegible = (generadoEn) => {
  * @param generadoEn             Date o cadena ya formateada. NUNCA se lee el
  *                               reloj aquí dentro: un módulo que llama a
  *                               `new Date()` no se puede probar
+ * @param sinEvaluar             la frase de las notas que no cuentan, o ''
  * @param rotulos                { clave: texto } — quien traduce es quien llama
  * @returns { vacio, cabecera, filas, avisos }
  */
@@ -150,6 +151,7 @@ export const fichaDelInforme = ({
   modoEtapa,
   filtroAgrupaciones,
   generadoEn,
+  sinEvaluar,
   rotulos
 } = {}) => {
   const rot = hacerRot(rotulos);
@@ -247,6 +249,10 @@ export const fichaDelInforme = ({
   if (sinValor.length) {
     avisos.push(`${rot('fichaAvisoUmbralSinValor')}: ${sinValor.join(', ')}`);
   }
+
+  /* Las notas que no cuentan porque a ese alumno no se le pudo evaluar. La
+     frase llega hecha; sin ninguna, no se dice nada. */
+  if (sinEvaluar) avisos.push(sinEvaluar);
 
   /* ---- Cuándo se generó ---- */
 

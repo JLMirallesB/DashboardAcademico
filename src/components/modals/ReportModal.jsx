@@ -100,6 +100,21 @@ export const ReportModal = ({
                 )}
               </div>
             )}
+            {tipo === 'departamentos' && (
+              <div className="mt-3">
+                <CheckboxOption checked={!!config.sinValoraciones}
+                  onChange={(e) => updateConfig('sinValoraciones', e.target.checked)} label={t('infSinValoraciones')} />
+                <p className="text-xs text-gray-500 pl-10">{t('infSinValoracionesDesc')}</p>
+              </div>
+            )}
+            {/* El del claustro no lleva asignaturas sueltas: no le afecta. */}
+            {tipo !== 'claustro' && (
+              <div className="mt-3">
+                <CheckboxOption checked={config.gruposPequenos !== false}
+                  onChange={(e) => updateConfig('gruposPequenos', e.target.checked)} label={t('infGruposPequenos')} />
+                <p className="text-xs text-gray-500 pl-10">{t('infGruposPequenosDesc')}</p>
+              </div>
+            )}
           </div>
 
           {/* Datos del centro */}
